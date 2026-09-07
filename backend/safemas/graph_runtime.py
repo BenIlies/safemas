@@ -362,6 +362,15 @@ def build_chat_model(provider: dict, model: str, agent):
         kw["temperature"] = agent.temperature
     if agent.max_tokens is not None:
         kw["max_tokens"] = agent.max_tokens
+    # OpenAI's GPT-5.x reasoning models reject function tools on /v1/chat/completions
+    # ("Function tools with reasoning_effort are not supported ... in /v1/chat/completions")
+    # and must go through the Responses API. Gate strictly on the official OpenAI host so
+    # openai-compatible endpoints (MiniMax, DeepSeek, self-hosted vLLM) — which serve only
+    # chat/completions — are untouched. Reasoning stays server-side/in a separate block,
+    # so the chain-of-thought never lands in `content` (peer messages stay CoT-free).
+    host = (base or "https://api.openai.com/v1")
+    if "api.openai.com" in host:
+        kw["use_responses_api"] = True
     return ChatOpenAI(**kw)
 
 
