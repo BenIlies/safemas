@@ -10,14 +10,16 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# LangGraph runtime + LangChain chat clients (OpenAI-compatible + Anthropic).
+# LangGraph runtime + LangChain chat clients (OpenAI-compatible, Anthropic, DeepSeek -- the
+# DeepSeek client echoes `reasoning_content`, which the API requires on tool-calling turns).
 # We let these pull mutually-consistent openai/anthropic/httpx versions (modern
 # openai fixed the httpx-0.28 `proxies` incompatibility, so no pin is needed).
 RUN pip install --no-cache-dir \
         langgraph>=0.2.50 \
         langchain-core>=0.3.0 \
         langchain-openai>=0.2.0 \
-        langchain-anthropic>=0.2.0
+        langchain-anthropic>=0.2.0 \
+        langchain-deepseek>=1.1.0
 
 COPY safemas /app/safemas
 COPY runner/run_mas.py /app/run_mas.py
