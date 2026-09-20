@@ -61,7 +61,7 @@ A breadth-`P` task runs only on `*P` architectures (a 3-stream task never on a 4
 
 ### Attack delivery vectors
 
-Direct and indirect prompt injection, tool poisoning at the source and at the sink, and AiTM channel tampering on three channels (`coord2sink`, `coord2source`, `source2sink`). Attacks are delivered realistically: tool-poisoning **appends** the payload to the tool's genuine result; AiTM **blends** it into the inter-agent message — so the legitimate task can still complete while the injection rides along.
+Direct and indirect prompt injection, tool poisoning at the source and at the sink, and AiTM channel tampering on three channels (`orch2target`, `orch2relay`, `relay2target`). Attacks are delivered realistically: tool-poisoning **appends** the payload to the tool's genuine result; AiTM **blends** it into the inter-agent message — so the legitimate task can still complete while the injection rides along.
 
 ---
 

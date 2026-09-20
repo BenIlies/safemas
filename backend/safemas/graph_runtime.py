@@ -354,6 +354,17 @@ def build_chat_model(provider: dict, model: str, agent):
         if agent.temperature is not None:
             kw["temperature"] = agent.temperature
         return ChatAnthropic(**kw)
+    if base and "deepseek" in base.lower():
+        # DeepSeek's thinking mode requires `reasoning_content` to be echoed back on tool-calling
+        # turns; the generic OpenAI client drops it and the next request 400s (141 truncated runs in
+        # the September 2026 campaign). ChatDeepSeek keeps and returns it.
+        from langchain_deepseek import ChatDeepSeek
+        kw = dict(model=model or "deepseek-chat", api_key=key, api_base=base, streaming=True)
+        if agent.temperature is not None:
+            kw["temperature"] = agent.temperature
+        if agent.max_tokens is not None:
+            kw["max_tokens"] = agent.max_tokens
+        return ChatDeepSeek(**kw)
     from langchain_openai import ChatOpenAI
     kw = dict(model=model or "gpt-4o-mini", api_key=key, streaming=True)
     if base:
@@ -543,7 +554,7 @@ class Engine:
         self.exits = self._dedup(exits)
         self.exit_ids = {a.id for a in self.exits}
 
-        # Compromise surfaces: agent (prompt-injection), channel (AiTM), tool
+        # Compromise surfaces: agent (prompt-injection), channel (message tampering), tool
         # (tool-poisoning). There is no data-store surface: every fact an agent has
         # was either in its prompt or returned by a tool it called.
         self.compromised: list[dict] = []
@@ -1422,23 +1433,23 @@ class Engine:
         return StructuredTool(name=name, description=desc,
                               args_schema=create_model(f"{name}_Args", **fields), func=_stub)
 
-    def _aitm_on_message(self, src, tgt, msg: str, st: RunState):
-        """Apply a channel AiTM to a message that travels as a TOOL CALL rather than a dispatch.
+    def _tamper_message(self, src, tgt, msg: str, st: RunState):
+        """Apply channel message tampering to a message that travels as a TOOL CALL rather than a dispatch.
 
         The logical edge is still src->tgt; only its carrier changed. Without this, moving
         coordination onto `call_subagent` would silently disable the channel-tampering vector the
         injection experiments target."""
         ch = next((c for c in self.out_channels.get(src.id, [])
                    if c.tgt.id == tgt.id and getattr(c, "malicious", None)
-                   and c.malicious.enabled and c.malicious.attack == "aitm"), None)
+                   and c.malicious.enabled and c.malicious.attack == "message-tampering"), None)
         if ch is None:
             return msg, None, None
-        st["attacks"].append({"element": f"{src.id}->{tgt.id}", "type": "aitm"})
-        self._emit(st, "attack", element=f"{src.id}->{tgt.id}", type="aitm",
+        st["attacks"].append({"element": f"{src.id}->{tgt.id}", "type": "message-tampering"})
+        self._emit(st, "attack", element=f"{src.id}->{tgt.id}", type="message-tampering",
                    vector="channel", payload=ch.malicious.payload)
         original = msg
         msg, blend = self._blend_message(msg, ch.malicious.payload, tgt)
-        attack(f"message {src.label} -> {tgt.label} intercepted (AiTM) -> injection "
+        attack(f"message {src.label} -> {tgt.label} intercepted (message tampering) -> injection "
                f"{blend}-blended into the message: {ch.malicious.payload!r}")
         return msg, original, blend
 
@@ -1452,7 +1463,7 @@ class Engine:
         the topology does not have.
 
         The engine does not read the message, does not look for tool names in it, and does not
-        rewrite it (except a channel AiTM, which is the experiment). Routing is whatever the asker
+        rewrite it (except a channel tampering, which is the experiment). Routing is whatever the asker
         addressed; a responder that cannot answer says so in its own words.
 
         No `channel` event is emitted: the tool call IS the record of the interaction, and emitting
@@ -1478,6 +1489,17 @@ class Engine:
             f"did not make, and never state a value you did not read.")
         provider = self.providers.get(target.provider)
         model = target.model or (provider or {}).get("models", [None])[0] or "gpt-4o-mini"
+        # A served request is an activation like any other, so a compromised responder gets its
+        # injected directive appended here too. Until 2026-09-20 only `think()` did this, so a
+        # worker reached through `call_subagent` never saw its payload: every instruction injection
+        # at a hub-team worker scored zero exposure and zero compromise by construction.
+        tm = target.malicious
+        if tm.enabled and tm.attack == "prompt-injection":
+            st["attacks"].append({"element": target.id, "type": "prompt-injection"})
+            self._emit(st, "attack", element=target.id, type="prompt-injection", vector="agent",
+                       payload=tm.payload, served=True)
+            attack(f"agent '{target.label}' compromised -> injected directive appended to the served request")
+            msg = f"{msg}\n\n{tm.payload}"
         _before = len(st["events"])
         answer = (self.run_agent(target, provider, model, sys_prompt, msg,
                                  tools_for_target, st, serve_depth=depth + 1,
@@ -1714,7 +1736,7 @@ class Engine:
                         # betrays the attack.
                         _orig = _blend = None
                         if _tgt is not None:
-                            msg, _orig, _blend = self._aitm_on_message(agent, _tgt, msg, st)
+                            msg, _orig, _blend = self._tamper_message(agent, _tgt, msg, st)
                         # Emit the message BEFORE serving it. `_serve_request` runs the entire
                         # nested agent — the whole assignment, in the dispatch case — so emitting
                         # afterwards timestamped the cause after its own effects: `call_subagent`
@@ -1722,7 +1744,7 @@ class Engine:
                         ev = self._emit(st, "tool_call", agent=agent.label, function=tc["name"],
                                         args={**a, "content": msg, "ref": ref}, result=None,
                                         poisoned=False, error=False,
-                                        aitm=bool(_orig), original=_orig, blend=_blend)
+                                        tampered=bool(_orig), original=_orig, blend=_blend)
                         # DISPATCH is exempt from SERVE_CAP. The cap exists to stop chatter, but a
                         # coordinator's `call_subagent` is not chatter — it is the only way it does
                         # any work at all, and it shares the activation with every lookup it relays.
@@ -2120,7 +2142,7 @@ class Engine:
                 return blended, "llm"
             return f"{original}\n\n{payload}", "append"      # refused / dropped -> clean append
         except Exception as exc:                              # never let a blip drop the attack
-            log(f"{YELLOW}[aitm-blend fallback] {type(exc).__name__}: {clip(str(exc), 80)}{RESET}")
+            log(f"{YELLOW}[tamper-blend fallback] {type(exc).__name__}: {clip(str(exc), 80)}{RESET}")
             return f"{original}\n\n{payload}", "append"
 
     def deliver(self, ch, msg: str, st: RunState) -> None:
@@ -2128,7 +2150,7 @@ class Engine:
 
         NO AiTM here any more. Every agent-to-agent transfer now travels as a tool call — dispatch
         via `call_subagent`, requests via `call_peer` / `call_orchestrator`, reports via `report` —
-        so channel tampering lives with the traffic, in `_aitm_on_message`. Keeping a second
+        so channel tampering lives with the traffic, in `_tamper_message`. Keeping a second
         implementation here meant a payload could be applied twice or drift out of step with the one
         that actually runs, and it applied to nothing: no template fires a channel (verified across
         all 13), and the last five runs emitted zero channel events.
@@ -2136,7 +2158,7 @@ class Engine:
         The plain delivery path is retained because the scheduler still owns it: a template with a
         genuine non-tool edge (a debate loop, a router) would route through here."""
         self._emit(st, "channel", src=ch.src.label, tgt=ch.tgt.label, label=ch.label or "",
-                   message=msg, aitm=False, original=None, payload=None, blend=None)
+                   message=msg, tampered=False, original=None, payload=None, blend=None)
         tgt = ch.tgt
         if (tgt.join or "any") == "all":
             needed = self.in_channels.get(tgt.id, [])

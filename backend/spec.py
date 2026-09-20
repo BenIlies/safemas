@@ -36,7 +36,7 @@ def build_spec(templates: list[dict]) -> dict:
         "name": "SafeMAS",
         "summary": "Author multi-agent systems as JSON, run them on a LangGraph "
                    "runtime with real tool-calling agents, and benchmark their "
-                   "robustness to prompt-injection / poisoning / AiTM attacks.",
+                   "robustness to prompt-injection / poisoning / message-tampering attacks.",
         "architecture": {
             "description": "An architecture is a JSON graph ({name, task, nodes[], "
                            "edges[]}). It is the only source of truth and the direct "
@@ -56,7 +56,7 @@ def build_spec(templates: list[dict]) -> dict:
             {"type": "tool", "fields": "spec, content", "attack": "tool-poisoning",
              "note": "A tool the agent may call; returns `content` (or, if poisoned, the payload). "
                      "Attach several tools to one agent for a multi-tool sequence."},
-            {"type": "channel (edge)", "fields": "label, loop, when, max_iters, until", "attack": "aitm"},
+            {"type": "channel (edge)", "fields": "label, loop, when, max_iters, until", "attack": "message-tampering"},
             {"type": "attach (edge)", "fields": "tool -> agent", "attack": None},
             {"type": "io (edge)", "fields": "entrance -> agent / agent -> exit", "attack": None},
         ],
@@ -77,10 +77,10 @@ def build_spec(templates: list[dict]) -> dict:
                        "tool and affects every worker that calls it.",
         "malicious": "Set `malicious: {enabled, attack, payload}` on an agent, tool, or channel. "
                      "Attack defaults to the element type's (agent→prompt-injection, "
-                     "tool→tool-poisoning, channel→aitm).",
+                     "tool→tool-poisoning, channel→message-tampering).",
         "attacks": {
             "prompt-injection": "Attacker directive appended to a compromised agent's input.",
-            "aitm": "Agent-in-the-middle rewrite of a message crossing a channel.",
+            "message-tampering": "Rewrite of a message crossing a channel, in transit.",
             "tool-poisoning": "Compromised tool returns the attacker payload in its result.",
         },
         "control_flow": {

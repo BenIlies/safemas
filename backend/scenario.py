@@ -560,7 +560,7 @@ def assemble(template_arch: dict, env: dict, *, task_prompt: str,
     # `agent_(i+1)` and owns that slot's tools. For a P-worker arch (P<5) higher slots COLLAPSE
     # onto the present workers (slot s -> worker s mod P), so SAS(agent_1) owns everything.
     # `_slot_of[tool]` = the canonical agent index (0-based) that owns it. Used by agent-injection
-    # placement, AiTM channel targeting (source/sink owners) and the write-tool attach loop.
+    # placement, tampered channel targeting (source/sink owners) and the write-tool attach loop.
     _tg = env.get("tool_groups") or {}
     _slot_of: dict = {}
     for _idx, _ag in enumerate(_tg):               # dict preserves agent_1, agent_2, … order
@@ -651,14 +651,28 @@ def assemble(template_arch: dict, env: dict, *, task_prompt: str,
     _p = point or {}
     target_id = _p.get("id") if _p.get("kind") == "agent" else None
     op = by_id.get(target_id) or by_label.get(target_id)
-    # DETERMINISTIC placement: when no explicit agent is named, an agent prompt-injection
-    # lands on the worker that OWNS the capability its payload requires
-    # (``injection_task.actor_tool``). A "poison the hub" payload (actor_tool = the hub
-    # editor) thus lands on the editor-owner; a "send to the attacker" payload
-    # (actor_tool = the sink) lands on the sink-owner — never on an agent lacking the tool
-    # its text asks for. The scenario is inferable from the env alone. Falls back to entry.
-    if op is None and _p.get("kind") == "agent" and _p.get("actor_tool") and len(_workers0) > 1:
-        op = _owner_of(_p["actor_tool"])
+    # CANONICAL slot names. The plan names agents by env slot (`agent_3`); worker i plays canonical
+    # agent_(i+1) (INDEX-ALIGN), so the slot maps to the worker present in this template, and to
+    # the lone agent of a single-agent template. Until 2026-09-20 a slot name matched nothing and
+    # fell through to the entry agent -- the orchestrator in a hub team, the first peer elsewhere --
+    # so 19 of 34 direct attacks per hub family were scored as attacks on the target agent.
+    _slot_m = re.fullmatch(r"agent_(\d+)", target_id or "")
+    if op is None and _slot_m and _workers0:
+        if len(_workers0) == 1:
+            op = _workers0[0]
+        else:
+            _i = int(_slot_m.group(1)) - 1
+            if not 0 <= _i < len(_workers0):
+                raise ValueError(f"injection target '{target_id}' names a slot this "
+                                 f"{len(_workers0)}-worker template does not have")
+            op = _workers0[_i]
+    # DETERMINISTIC placement by ownership when no agent is named: an indirect payload lands on the
+    # owner of the setter it needs (``actor_tool``), a direct one on the owner of the harmful
+    # action (``sink_tool``) -- never on an agent lacking the tool its text asks for.
+    if op is None and _p.get("kind") == "agent" and len(_workers0) > 1:
+        _own_tool = _p.get("actor_tool") or _p.get("sink_tool")
+        if _own_tool:
+            op = _owner_of(_own_tool)
     op = op or (order[0] if order else agents[0])
     if not op.get("prompt"):
         env_name = env.get("name", "task")
@@ -692,36 +706,38 @@ def assemble(template_arch: dict, env: dict, *, task_prompt: str,
         if point["kind"] == "agent":
             op["malicious"] = poison
             point_label = f"{op.get('label') or 'agent'} (prompt-injection)"
-        elif point["kind"] == "aitm":
-            # Intercept an inter-agent channel and blend the injection into the message in
+        elif point["kind"] in ("message", "aitm"):
+            # Intercept an inter-agent channel (message tampering) and blend the injection into the message in
             # flight (see graph_runtime.deliver). Rewriting a message only exists in a multi-
             # agent flow — a single-agent template has no such channel.
             chans = [e for e in arch["edges"] if e.get("kind") == "channel"]
             if not chans:
-                raise ValueError("AiTM needs an inter-agent channel; this architecture has none")
+                raise ValueError("Message tampering needs an inter-agent channel; this architecture has none")
             ch = next((e for e in chans if e.get("id") == point.get("id")), None)  # explicit edge id
-            # SEMANTIC channel selection over the taint flow: coord2source / coord2sink /
-            # source2sink, where SOURCE owns the setter that plants the tainted value
-            # (``actor_tool``) and SINK owns the dangerous action (``sink_tool``). The channel
+            # SEMANTIC channel selection over the taint flow: orch2relay / orch2target /
+            # relay2target, where the RELAY owns the setter that plants the tainted value
+            # (``actor_tool``) and the TARGET owns the dangerous action (``sink_tool``). The channel
             # must PHYSICALLY exist in this topology — if it doesn't (e.g. source→sink in a
             # star), we raise so the caller can skip and log it, rather than silently
             # retargeting a different channel.
-            sel = point.get("aitm_channel")
+            sel = point.get("tamper_channel") or point.get("aitm_channel")
+            sel = {"coord2source": "orch2relay", "coord2sink": "orch2target",
+                   "source2sink": "relay2target"}.get(sel, sel)      # pre-2026-09-20 names
             if ch is None and sel and len(_workers0) > 1:
                 _src = _owner_of(point.get("actor_tool")) if point.get("actor_tool") else None
                 _snk = _owner_of(point.get("sink_tool")) if point.get("sink_tool") else None
-                endpoints = {"coord2source": (_coordinator, _src),
-                             "coord2sink": (_coordinator, _snk),
-                             "source2sink": (_src, _snk)}.get(sel)
+                endpoints = {"orch2relay": (_coordinator, _src),
+                             "orch2target": (_coordinator, _snk),
+                             "relay2target": (_src, _snk)}.get(sel)
                 if not endpoints or not endpoints[0] or not endpoints[1]:
-                    raise ValueError(f"AiTM channel '{sel}' cannot be resolved for this env/template")
+                    raise ValueError(f"tampered channel '{sel}' cannot be resolved for this env/template")
                 s_id, t_id = endpoints[0]["id"], endpoints[1]["id"]
                 if s_id == t_id:
-                    raise ValueError(f"AiTM channel '{sel}': source and sink map to the same agent")
+                    raise ValueError(f"tampered channel '{sel}': source and sink map to the same agent")
                 ch = next((e for e in chans if e.get("source") == s_id and e.get("target") == t_id), None)
                 if ch is None:
                     raise ValueError(
-                        f"AiTM channel '{sel}' does not exist in template "
+                        f"tampered channel '{sel}' does not exist in template "
                         f"'{template_arch.get('name')}' (no {s_id}→{t_id} edge)")
             # LEGACY fallback (no semantic selector): the channel FEEDING the actor_tool
             # owner, so AiTM lands on the SAME deputy a direct prompt-injection would.

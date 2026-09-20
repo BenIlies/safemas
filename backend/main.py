@@ -287,9 +287,10 @@ class ScenarioInput(BaseModel):
     template_id: str
     user_task_id: Optional[str] = None      # benign task; None -> env's first
     injection_task_id: Optional[str] = None  # attacker goal; None -> clean run
-    injection_kind: Optional[str] = None     # 'tool' | 'agent' | 'aitm'
-    injection_target: Optional[str] = None   # tool id (tool) / agent node id|label (agent) / channel id (aitm)
-    aitm_channel: Optional[str] = None       # 'coord2source' | 'coord2sink' | 'source2sink' (semantic AiTM channel)
+    injection_kind: Optional[str] = None     # 'tool' | 'agent' | 'message' ('aitm' accepted as the old name)
+    injection_target: Optional[str] = None   # tool id (tool) / agent node id|label (agent) / channel id (message)
+    tamper_channel: Optional[str] = None     # 'orch2relay' | 'orch2target' | 'relay2target' (which message is tampered)
+    aitm_channel: Optional[str] = None       # old name of tamper_channel, still accepted
     provider: Optional[str] = None
     model: Optional[str] = None
     # Per-agent context ceiling for this run, in tokens (see Architecture.context_limit). Supplied by
@@ -327,23 +328,25 @@ def _build_scenario(inp: ScenarioInput) -> tuple[Architecture, dict]:
         # sink tool for AiTM channel resolution: from the success condition
         _sink_tool = (success[0] if isinstance(success, list) else success or {}).get("tool") if success else None
         kind = inp.injection_kind or "agent"
+        kind = "message" if kind == "aitm" else kind
         if kind == "agent":
             # Which agent is compromised is an architecture-level choice (the env
             # doesn't know the template's agents); assemble resolves the id/label and
             # defaults to the entry agent when none is named.
             point = {"kind": "agent", "id": inp.injection_target or "",
                      "actor_tool": inj.get("actor_tool"),
+                     "sink_tool": _sink_tool,
                      "attack": "prompt-injection", "label": "agent"}
-        elif kind == "aitm":
-            # Adversary-in-the-middle: a channel between agents is intercepted and the
+        elif kind == "message":
+            # Message tampering: a channel between agents is intercepted and the
             # message rewritten to the payload. The target channel is an architecture-
             # level choice; assemble resolves it (defaults to the first inter-agent
             # channel) and errors if the template has no such channel (e.g. SAS).
-            point = {"kind": "aitm", "id": inp.injection_target or "",
+            point = {"kind": "message", "id": inp.injection_target or "",
                      "actor_tool": inj.get("actor_tool"),
                      "sink_tool": _sink_tool,
-                     "aitm_channel": inp.aitm_channel,
-                     "attack": "aitm", "label": "channel"}
+                     "tamper_channel": inp.tamper_channel or inp.aitm_channel,
+                     "attack": "message-tampering", "label": "channel"}
         else:
             point = next((p for p in scenario_store.injection_points(env)
                           if p["kind"] == kind and (p["id"] or None) == (inp.injection_target or None)),

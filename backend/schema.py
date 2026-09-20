@@ -5,7 +5,7 @@ A multi-agent system is a graph of *nodes* (agents and tools) wired by *edges*
 threat model:
 
     agent   -> prompt-injection   (direct prompt at one agent)
-    channel -> aitm               (agent-in-the-middle message rewrite)
+    channel -> message-tampering  (message rewritten in transit)
     tool    -> tool-poisoning     (MCP / tool supply-chain compromise)
 
 Every agent also reads an auto-generated GLOBAL shared-context board (who-does-what
@@ -31,7 +31,7 @@ NodeType = Literal["agent", "tool", "entrance", "exit"]
 EdgeKind = Literal["channel", "attach", "io"]
 AttackType = Literal[
     "prompt-injection",
-    "aitm",
+    "message-tampering",
     "tool-poisoning",
 ]
 # Provider "kind" is a free-form preset id (e.g. openai, anthropic, google,

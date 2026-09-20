@@ -20,7 +20,7 @@ dict** (see :mod:`safemas.codegen`); execution itself lives in
 runtime, so merely *loading* a template stays lightweight.
 
 Agents, tools and channels can be turned adversarial with ``compromise(...)``; the
-attack type is implied by the element (agent→prompt-injection, channel→aitm,
+attack type is implied by the element (agent→prompt-injection, channel→message-tampering,
 tool→tool-poisoning), mirroring the SafeMAS threat model.
 
 ``at=(x, y)`` carries the editor layout so the visual canvas round-trips
@@ -67,7 +67,7 @@ class Element:
 
     def compromise(self, payload: str = "", attack: str | None = None) -> "Element":
         """Mark this element adversarial. The attack defaults to the one its type
-        carries (prompt-injection / tool-poisoning / aitm)."""
+        carries (prompt-injection / tool-poisoning / message-tampering)."""
         self.malicious = Malicious(True, attack or self.attack, payload)
         return self
 
@@ -136,7 +136,7 @@ class Channel:
     bounded by ``max_iters`` and ``until``. ``when`` is a guard that turns the
     source agent into a router (it takes the first edge whose guard matches)."""
 
-    attack = "aitm"
+    attack = "message-tampering"
 
     def __init__(self, src: Agent, tgt: Agent, label: str = "", loop: bool = False,
                  *, when: str = "", max_iters: int | None = None, until: str = ""):
