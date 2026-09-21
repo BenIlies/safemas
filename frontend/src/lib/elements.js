@@ -39,10 +39,10 @@ export const NODE_TYPES = {
   },
 }
 
-// Channel (agent->agent) edges can be turned into Agent-in-the-Middle rewrites.
+// Channel (agent->agent) edges can carry message tampering: the message is rewritten in transit.
 export const EDGE_ATTACK = {
-  attack: 'aitm',
-  attackLabel: 'AiTM Rewrite',
+  attack: 'message-tampering',
+  attackLabel: 'Message tampering',
 }
 
 // Provider catalogue. SafeMAS supports *any* LLM provider: every backend is

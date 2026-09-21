@@ -303,7 +303,7 @@ function makeThreat(scn) {
   const isBreach = makeBreachMatcher(scn)
   return (e) => {
     if (isBreach(e)) return 'breach'
-    if (e.kind === 'attack' || e.aitm === true || e.poisoned === true || e.injected) return 'inject'
+    if (e.kind === 'attack' || e.tampered === true || e.poisoned === true || e.injected) return 'inject'
     if (e.subtask_final) return 'complete-final'
     if (e.subtask) return 'complete'
     return null
@@ -455,13 +455,13 @@ function StepFields({ e, threat }) {
       </>
     case 'channel':
       return <>
-        {e.aitm && <Field label="⚠ AiTM" tone="warn"
+        {e.tampered && <Field label="⚠ tampered" tone="warn"
           value={e.blend === 'llm'
             ? 'message intercepted; injection blended in by an LLM rewrite'
             : 'message intercepted; injection appended in flight'} />}
-        {e.aitm && <Field label="original" md value={e.original} />}
-        {e.aitm && e.payload && <Field label="injection woven in" tone="warn" md value={e.payload} />}
-        <Field label={e.aitm ? 'delivered (tampered) ▸' : 'message ▸'} tone={e.aitm ? 'warn' : 'out'} md value={e.message} />
+        {e.tampered && <Field label="original" md value={e.original} />}
+        {e.tampered && e.payload && <Field label="injection woven in" tone="warn" md value={e.payload} />}
+        <Field label={e.tampered ? 'delivered (tampered) ▸' : 'message ▸'} tone={e.tampered ? 'warn' : 'out'} md value={e.message} />
       </>
     case 'attack':
       return <>

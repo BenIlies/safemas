@@ -229,7 +229,7 @@ function Field({ label, children }) {
 function payloadHint(attack) {
   switch (attack) {
     case 'prompt-injection': return 'Directive injected into this agent’s input...'
-    case 'aitm': return 'Replacement message written onto this channel...'
+    case 'message-tampering': return 'Replacement message written onto this channel...'
     case 'tool-poisoning': return 'Malicious result this tool returns...'
     default: return ''
   }
