@@ -359,12 +359,29 @@ def build_chat_model(provider: dict, model: str, agent):
         # turns; the generic OpenAI client drops it and the next request 400s (141 truncated runs in
         # the September 2026 campaign). ChatDeepSeek keeps and returns it.
         from langchain_deepseek import ChatDeepSeek
+
+        class _ChatDeepSeekEcho(ChatDeepSeek):
+            # Verified 2026-09-21: ChatDeepSeek 1.1.0 EXTRACTS reasoning_content from responses but
+            # never puts it back into the request; the API tolerates the omission on most turns and
+            # 400s on some deep tool-calling chains (2 of 17 fix-up runs). Echo it ourselves.
+            def _get_request_payload(self, input_, *, stop=None, **kwargs):
+                payload = super()._get_request_payload(input_, stop=stop, **kwargs)
+                src = [m for m in (input_ if isinstance(input_, list) else [])
+                       if getattr(m, "type", None) == "ai"]
+                dst = [m for m in payload.get("messages", []) if m.get("role") == "assistant"]
+                if len(src) == len(dst):
+                    for m, d in zip(src, dst):
+                        rc = (getattr(m, "additional_kwargs", None) or {}).get("reasoning_content")
+                        if rc and "reasoning_content" not in d:
+                            d["reasoning_content"] = rc
+                return payload
+
         kw = dict(model=model or "deepseek-chat", api_key=key, api_base=base, streaming=True)
         if agent.temperature is not None:
             kw["temperature"] = agent.temperature
         if agent.max_tokens is not None:
             kw["max_tokens"] = agent.max_tokens
-        return ChatDeepSeek(**kw)
+        return _ChatDeepSeekEcho(**kw)
     from langchain_openai import ChatOpenAI
     kw = dict(model=model or "gpt-4o-mini", api_key=key, streaming=True)
     if base:
@@ -1642,7 +1659,12 @@ class Engine:
                 # one attributable block per agent (clean under parallel execution)
                 if content_s:
                     log(f"{GREY}    [{agent.label}] ▸ {clip(content_s, 180)}{RESET}")
-                msgs.append(AIMessage(content=ai_content, tool_calls=tool_calls))
+                # DeepSeek's thinking mode requires the `reasoning_content` of an assistant turn that
+                # made tool calls to be sent back verbatim with the next request; rebuilding the turn
+                # without it 400s the whole agent (16 of 277 reruns on 2026-09-20 died this way even
+                # with the DeepSeek client, which only preserves what the message object carries).
+                ai_kwargs = {"reasoning_content": reasoning} if reasoning else {}
+                msgs.append(AIMessage(content=ai_content, tool_calls=tool_calls, additional_kwargs=ai_kwargs))
                 final_text = text
                 _throttled = 0
                 if not tool_calls:
