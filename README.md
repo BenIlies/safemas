@@ -112,10 +112,12 @@ writes `environments/task_flows.json`, the attack and task flow graphs.
 
 ### The traces
 
-The traces of the experiment are too large for the repository and are attached to its **Releases**
-as `safemas_traces.tar.gz`. Download it and extract it at the repository root:
+The traces of the experiment are too large for the repository. Download `safemas_traces.tar.gz`
+(928 MB) from https://osf.io/xfrzh/overview?view_only=d3ef65c997204c1b97340591be471019 and extract it
+at the repository root:
 
 ```bash
+sha256sum safemas_traces.tar.gz      # 0a4566ac569693be3437412f1e4c8c67cc78f13bf9d1aca2933ddcd9f3a5a946
 tar xzf safemas_traces.tar.gz        # creates safemas_traces/
 ```
 
