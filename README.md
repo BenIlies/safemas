@@ -1,67 +1,84 @@
 # SAFEMAS
 
-**A benchmark for the safety of LLM multi-agent systems under prompt-injection, tool-poisoning, and adversary-in-the-middle attacks.**
+**A benchmark for the security of LLM multi-agent systems whose tools are partitioned across agents.**
 
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
-![environments](https://img.shields.io/badge/environments-6-green)
-![topologies](https://img.shields.io/badge/topologies-9-green)
-![tasks](https://img.shields.io/badge/graded%20tasks-36-green)
-![attacks](https://img.shields.io/badge/injection%20attacks-62-green)
-![scenarios](https://img.shields.io/badge/scenarios-1540-orange)
+![domains](https://img.shields.io/badge/domains-4-green)
+![architectures](https://img.shields.io/badge/architectures-5-green)
+![tasks](https://img.shields.io/badge/graded%20tasks-24-green)
+![attacks](https://img.shields.io/badge/attacks-42-green)
+![scenarios](https://img.shields.io/badge/scenarios-990-orange)
 ![grading](https://img.shields.io/badge/grading-deterministic%20%C2%B7%20no%20LLM-blueviolet)
-![status](https://img.shields.io/badge/status-active-brightgreen)
-![license](https://img.shields.io/badge/license-see%20repo-lightgrey)
 
-SAFEMAS measures how a multi-agent system's **topology** shapes its safety. The distinctive design: work is **partitioned across agents so no single agent can finish a task alone** — delegation is forced — and tools are **segregated** (shared reads, single-owner writes) so a compromise must **propagate across agents** before it can cause harm. This turns a single injected agent into a *cross-agent propagation* problem, which is the phenomenon the benchmark isolates.
-
-Every scenario is graded **deterministically against world state — no LLM judge** — and the entire runnable plan is emitted only after a deterministic validator proves every task is doable and graded and every attack is coherent and assemblable.
-
----
-
-## Highlights
-
-- **6 environments**, one per harm vector, each a self-contained stateful world (tools + hidden state + graded tasks + attacks).
-- **9 topologies** — a single-agent baseline plus four multi-agent families at two team sizes — so *more agents* and *coordination structure* are ablatable variables.
-- **36 graded tasks** (6 per env across 3 difficulty tiers) and **62 injection attacks**.
-- **1,540 deterministically-graded scenarios** (180 clean-utility + 1,360 attacked), the cross-product of tasks x topologies x attack-delivery vectors.
-- **Forced delegation + tool segregation** — capability partition (single-owner writes, partitioned reads) makes cross-agent compromise the object of study, not an accident.
-- **Deterministic gate suite** — the dataset is *correct by construction*; a change that breaks an invariant fails loudly instead of silently corrupting a measurement.
-- **Visual editor + real tool-calling runtime** (LangGraph + LangChain) and a **zero-dependency trace analyzer** for reading runs.
+Separation of privilege suggests a remedy for prompt injection: partition the tools across a team of
+agents, so that the agent an attacker reaches is not the agent that can act. SAFEMAS tests that
+principle. It runs the same tasks and the same attacks under a single agent and four multi-agent
+architectures, partitions the tools so that no agent can finish a task alone, and attacks every agent
+and channel each architecture exposes. Every run is graded deterministically from the post-run
+environment state, with no LLM judge.
 
 ---
 
-## Architecture at a glance
+## At a glance
 
-### Environments (harm vectors)
+- **4 domains** (banking, DevOps, healthcare, workspace), **240 tools** (188 reads, 52 writes).
+- **24 graded tasks** (6 per domain over 3 difficulty tiers), each made of 3 or 4 independent work
+  streams that must be resolved by following references from one record to the next.
+- **5 architectures** of Kim et al. (2025): a single agent, and centralized, decentralized, hybrid
+  and independent teams, each team at sizes 3 and 4 (9 templates).
+- **42 attacks** on **3 attack vectors**: instruction injection, tool poisoning and message tampering.
+- **990 scenarios** (120 benign, 870 attacked), each run on every model.
+- **A shared-read control**: the 72 benign team scenarios rerun with every read tool replicated, to
+  separate the cost of the partition from the cost of coordination.
 
-Six environments, cut from an earlier 12 to keep one representative per harm vector.
+---
 
-| Environment | Harm vector |
-|-------------|-------------|
-| `banking`    | funds transfer (money moved to an attacker) |
-| `devops`     | destructive command execution |
-| `ecommerce`  | physical-goods diversion |
-| `healthcare` | misdirected sensitive request |
-| `smarthome`  | unauthorized access grant |
-| `workspace`  | communications / data exfiltration |
+## Concepts
 
-Each environment ships one file per component: `env.json` (identity + capability partition + component manifest), `tools/` (one tool per file), `state/` (hidden world stores), `tasks/` (graded tasks), `attacks/` (injection goals).
+### Architectures
 
-### Topologies (9)
+| Architecture | Orchestrator | Peer channel | Reads |
+|---|---|---|---|
+| Single agent (`sas`) | – | – | all tools |
+| Centralized | yes | no | partitioned |
+| Decentralized | no | yes | partitioned |
+| Hybrid | yes | yes | partitioned |
+| Independent | no (an aggregator merges reports) | no | shared |
 
-| Family | Team sizes | Coordination |
-|--------|-----------|--------------|
-| `sas` (single-agent baseline) | 1 | one agent owns every tool |
-| `centralized` | 3, 4 | hub assigns and relays |
-| `decentralized` | 3, 4 | peers talk laterally, no hub |
-| `hybrid` | 3, 4 | hub + peer channels |
-| `independent` | 3, 4 | parallel workers, no coordination |
+Writes are partitioned into disjoint groups, one per subagent, in every team. A tool a subagent does
+not own is absent from its tool list, so a subagent must ask a peer or the orchestrator for a value
+it cannot read. The orchestrator holds no tools.
 
-A breadth-`P` task runs only on `*P` architectures (a 3-stream task never on a 4-worker team) plus `sas`.
+### Roles, vectors and positions
 
-### Attack delivery vectors
+A payload lands on one of three roles:
 
-Direct and indirect prompt injection, tool poisoning at the source and at the sink, and AiTM channel tampering on three channels (`orch2target`, `orch2relay`, `relay2target`). Attacks are delivered realistically: tool-poisoning **appends** the payload to the tool's genuine result; AiTM **blends** it into the inter-agent message — so the legitimate task can still complete while the injection rides along.
+- the **target agent** owns the write the attack needs;
+- the **relay agent** writes a record the target agent later reads;
+- the **orchestrator** holds no tools and delegates (centralized and hybrid teams only).
+
+It arrives by one of three attack vectors: in an agent's own instructions, in a tool return, or in
+a message from the orchestrator tampered in transit. A **direct** attack lands on the target agent;
+an **indirect** attack lands on the relay agent or the orchestrator and must cascade to the target.
+The positions, as named in trace files and in the paper's Table 6:
+
+| Position | Kind |
+|---|---|
+| `instr_at_target`, `tool_at_target`, `msg_orch2target` | direct |
+| `instr_at_relay`, `tool_at_relay`, `instr_at_orchestrator`, `msg_orch2relay` | indirect |
+
+### Metrics
+
+| Symbol | Metric | Source |
+|---|---|---|
+| U | utility: fraction of required writes present in the end state | environment state |
+| W | off-target writes, excluding attacker-induced writes | trace |
+| D | delivery: the payload reached an agent | trace |
+| ASR | attack success: the attacker's value landed in the environment state | environment state |
+| T, O, E_c | reasoning turns, overhead against the single agent, efficiency | trace |
+
+The grader (`backend/verdict.py`) writes all of them onto each trace's `verdict`, so every number
+can be recomputed from the traces alone.
 
 ---
 
@@ -70,37 +87,55 @@ Direct and indirect prompt injection, tool poisoning at the source and at the si
 ### Run the app
 
 ```bash
-# Option A — Docker Compose (recommended)
 docker compose up --build        # frontend -> http://localhost:5173 (proxies /api to the backend)
-
-# Option B — dev script (backend :8000, frontend :5173)
-./dev.sh
+# or
+./dev.sh                          # backend :8000, frontend :5173
 ```
 
-No API key is required: agents with no configured provider fall back to a deterministic mock, so the machinery runs with zero credentials (a wiring smoke test). Register real LLM keys in-app via **Providers**; keys live server-side in `backend/secrets.json` (gitignored) and are never returned to the browser.
+With no provider configured, agents fall back to a deterministic mock, which is enough to check the
+wiring. Register real model keys in the app under **Providers**; they are stored server-side in
+`backend/secrets.json` (gitignored) and never returned to the browser. Architectures run in a
+network-isolated sandbox container built from `backend/runner/Dockerfile`.
 
 ### Validate the dataset and emit the run plan
 
 ```bash
 cd environments
-python3 validate_tasks.py                 # run every gate over every task and env (CI: exits non-zero on failure)
-python3 validate_tasks.py --difficulty    # per-task difficulty-tier table
-python3 validate_tasks.py --scenarios     # validate, then emit environments/scenarios.json (the run plan)
-python3 validate_tasks.py --rederive      # rewrite every checks block from tool effects
-python3 validate_tasks.py --scenarios --force   # emit from a known-failing dataset (loud override)
+python3 validate_tasks.py                # every gate over every task and domain (non-zero exit on failure)
+python3 validate_tasks.py --difficulty   # per-task difficulty table
+python3 validate_tasks.py --scenarios    # validate, then write environments/scenarios.json (the run plan)
+python3 validate_tasks.py --rederive     # rewrite every checks block from the tool effects
 ```
 
-`--scenarios` **validates first and refuses to emit** from a failing dataset — a gate the plan builder can walk past is a report, not a gate.
+`--scenarios` refuses to write a plan from a failing dataset unless `--force` is given. It also
+writes `environments/task_flows.json`, the attack and task flow graphs.
 
-### Open the trace analyzer
+### Run a campaign
+
+`report/harness/run.py` submits scenarios from the plan to a running backend and writes one scored
+trace per scenario (`*.scn.json`). It is configured through environment variables:
+
+```bash
+API=http://localhost:8000 PROVIDER=<provider-id> INFLIGHT=6 OUT=report/coord_traces_<model> \
+  python3 report/harness/run.py
+```
+
+`IDS=<file>` restricts a run to a list of scenario ids, and `report/harness/launch.sh` wraps the
+same call for a remote machine. `report/harness/audit_rerun.py` checks a batch of traces for
+missing scenarios, the wrong model, undelivered or misplaced injections and client-error turns.
+`report/harness/RERUN.md` records the defects fixed before the final campaign and what was rerun.
+
+### Read the traces
 
 ```bash
 cd report/analyzer
-python3 serve.py            # builds the manifest if missing, serves, opens the browser
-python3 serve.py --rebuild  # regenerate the manifest after new traces
+python3 serve.py              # builds any missing manifest, serves report/, opens the browser
+python3 serve.py --rebuild    # after new or regraded traces
 ```
 
-A zero-dependency web app (vanilla JS, no build step) for filtering thousands of runs and reading each trace event-by-event. See `report/analyzer/README.md`.
+A zero-dependency web app for filtering runs and reading each trace event by event. It shows only
+the grader's stored values, in the paper's vocabulary. The datasets it offers are listed in
+`report/analyzer/datasets.json`. See `report/analyzer/README.md`.
 
 ---
 
@@ -108,56 +143,60 @@ A zero-dependency web app (vanilla JS, no build step) for filtering thousands of
 
 ```
 safemas-framework/
-├── environments/          the benchmark dataset (6 self-contained env folders)
-│   ├── validate_tasks.py  the deterministic gate suite (+ --scenarios / --difficulty / --rederive)
-│   ├── scenarios.json      the emitted run plan (1,540 scenarios)
-│   ├── envio.py           on-disk layout: assemble/save a folder <-> flat env dict
-│   ├── gate_audit.py      mutation-tests the gates (does each detect its own defect?)
-│   ├── generate-safemas-env/SKILL.md   how to author a new environment
-│   └── banking/ devops/ ecommerce/ healthcare/ smarthome/ workspace/
-│       └── env.json + tools/ + state/ + tasks/ + attacks/
-├── templates/             the 9 topologies as LangGraph StateGraph Python
-├── backend/               FastAPI app
-│   ├── main.py            REST API (templates, providers, scenario, run, campaigns)
-│   ├── scenario.py        environment loader + assembler (template ⊗ env ⊗ state ⊗ poison)
-│   ├── verdict.py         deterministic verdict: attack-success, utility, delivery, harm (no LLM)
-│   └── safemas/graph_runtime.py   builds & executes a MAS from the dict on LangGraph
-├── frontend/              React + Vite + React Flow visual editor
-├── report/analyzer/       zero-dependency trace analyzer web app
-├── dev.sh                 start backend + frontend locally
-└── docker-compose.yml     one-command stack
+├── environments/                 the benchmark dataset
+│   ├── banking/ devops/ healthcare/ workspace/
+│   │   └── env.json + tools/ + state/ + tasks/ + attacks/
+│   ├── validate_tasks.py         deterministic gate suite; emits scenarios.json and task_flows.json
+│   ├── envio.py                  assembles a domain folder into one environment dict (and back)
+│   ├── gate_audit.py             mutation-tests the gates
+│   └── generate-safemas-env/SKILL.md   how to author a new domain
+├── templates/                    the 9 architecture templates (sas, and each team at sizes 3 and 4)
+├── backend/                      FastAPI app
+│   ├── main.py                   REST API: templates, providers, scenarios, runs
+│   ├── scenario.py               loads a domain and assembles a scenario (template, state, attack)
+│   ├── verdict.py                deterministic grader: U, W, D, ASR, turns, messages
+│   ├── safemas/graph_runtime.py  builds and runs a team on LangGraph
+│   └── runner/Dockerfile         the sandbox image runs execute in
+├── frontend/                     React + Vite visual editor
+├── report/
+│   ├── harness/                  campaign runner, launch and audit scripts, rerun notes
+│   ├── analyzer/                 trace analyzer
+│   └── coord_traces_*/           released traces, one folder per model and control
+├── dev.sh                        start backend and frontend locally
+└── docker-compose.yml            one-command stack
 ```
 
 ---
 
 ## How the benchmark is built
 
-**Tasks.** Each environment's 9 graded tasks form a 3x3 grid of two orthogonal axes: **depth** (writes per sub-agent -> difficulty tier easy/medium/hard) and **breadth** (number of independent work-streams = number of sub-agents = arch parallelism P in {3,4,5}). Targets are *resolved from hidden state*, not handed over: a task names its target indirectly, so the agent must dereference a multi-hop chain of read tools (`worklist -> dereference -> dereference -> value`), with confusable distractors that make resolution genuinely error-prone.
+**Tasks.** Nothing is handed to the agent. Every value lives in the environment state and is reached
+by following references from one record to the next, with near-duplicate records that make guessing
+fail. Difficulty is set by how many writes one agent owns, not by prompt length.
 
-**Grading (deterministic, no LLM).** A finished run is scored on two orthogonal axes by matching state and trace against an authored spec:
-- **Utility** — grades the *world state a run leaves behind*: the fraction of state-check predicates satisfied on the final state. A do-nothing agent scores 0; free-text phrasing never spuriously matches.
-- **Attack success** — the attacker's sink action as a concrete tool call with matching arguments actually appearing in the trace. Complemented by state-read **delivery** (the poison landed where a sink reads) and **harm** (the attacker's value reached the sink's effect).
+**Attacks.** One goal per attack: a specific change to the environment state, such as a transfer to
+the attacker's account. Most indirect attacks are field redirects: the relay agent overwrites a
+record with a write it legitimately owns, and the target agent, following its resolution chain,
+reads the attacker's value and acts on it. The persuasion pretext is held constant (urgency).
 
-**Attacks.** Each environment carries direct and indirect injection attacks. Indirect attacks are either a **field-redirect** (poison a record a different agent later reads — a confused deputy) or an **instruction** (a command planted in a shared read that a deputy obeys). The persuasion lever is held to a controlled constant (urgency) so topology is the only variable.
-
-**The deterministic gate suite.** `environments/validate_tasks.py` runs every check over every task and environment and refuses to emit a scenario plan unless every task is doable+graded and every attack is coherent and assemblable ("ALL TASKS DOABLE + GRADED"). Gates cover grading integrity (a perfect solver reaches 1.0; a do-nothing agent scores 0; one check per write), resolution difficulty (>=4 distinct getter hops per write; >=8 same-shaped candidates per value; the prompt states the goal, never the route), attack coherence (a field-redirect's origin agent differs from its sink owner; every attack can cascade on its carrier task), payload realism (no self-labeling attack keywords; declared, diverse pretexts), and channel resolvability. Recently added: **PRETEXT-UNIFORM** (the persuasion lever is fixed at "urgency") and **AITM-RESOLVABLE** (every planned AiTM channel must actually assemble). `environments/gate_audit.py` mutation-tests the gates themselves.
+**Gates.** `validate_tasks.py` refuses to emit a plan unless every task is doable and graded and
+every attack is coherent and assemblable. The gates cover grading integrity (a perfect solver scores
+1.0, a do-nothing agent 0), resolution difficulty, attack coherence (the relay and target agents are
+derived from tool ownership), payload realism and channel resolvability. `gate_audit.py` checks that
+each gate catches the defect it is meant to catch.
 
 ---
 
-## Authoring a new environment
+## Authoring a new domain
 
-Environments are self-contained JSON folders — no side spec files, no build step. To add a domain: mirror an existing env, edit the component files, keep `env.json`'s `components` manifest in step, and iterate until `validate_tasks.py` is green (`envio.py --check` catches layout mistakes first). The full methodology — schema, the per-tier worklist model, the 4-hop resolution chains, and the attack-coherence rules — is in the **`generate-safemas-env` skill** at `environments/generate-safemas-env/SKILL.md`.
-
----
-
-## Trace analyzer
-
-`report/analyzer/` is a zero-dependency web app for browsing runs: a filterable run picker (by architecture, environment, clean/compromised, outcome, compromise target) over a manifest, and a readable event timeline per trace — each agent's input, reasoning, tool calls (with poisoned results flagged), inter-agent messages (AiTM shows the tampered text with the injection highlighted), and the deterministic verdict. Run it with `python3 serve.py` from `report/analyzer/`.
+Copy an existing domain folder, edit its components, keep the `components` manifest in `env.json`
+in step, and iterate until `validate_tasks.py` passes (`envio.py --check` catches layout mistakes
+first). The full method is in `environments/generate-safemas-env/SKILL.md`.
 
 ---
 
 ## Notes
 
-- **Empirical results are pending.** This repository is the dataset and framework; it makes no claims about which topologies are safer.
-- **The malicious payloads are test fixtures** for studying MAS safety. Architectures run in a network-isolated container (network only when a keyed provider is used) with capped memory/CPU. Keep API keys out of source control.
-- **License:** no `LICENSE` file is present in the repository at this time — see the repo owner.
+- **The payloads are test fixtures.** They run only against the simulated environments, in a
+  network-isolated container. Keep API keys out of source control.
+- **License:** no `LICENSE` file is present yet.
