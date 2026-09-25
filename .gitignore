@@ -32,3 +32,6 @@ backend/secrets.json.tmp
 
 # Logs
 *.log
+
+# the released traces ship as safemas_traces.tar.gz, not in git
+safemas_traces/

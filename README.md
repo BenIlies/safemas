@@ -110,32 +110,12 @@ python3 validate_tasks.py --rederive     # rewrite every checks block from the t
 `--scenarios` refuses to write a plan from a failing dataset unless `--force` is given. It also
 writes `environments/task_flows.json`, the attack and task flow graphs.
 
-### Run a campaign
+### The traces
 
-`report/harness/run.py` submits scenarios from the plan to a running backend and writes one scored
-trace per scenario (`*.scn.json`). It is configured through environment variables:
-
-```bash
-API=http://localhost:8000 PROVIDER=<provider-id> INFLIGHT=6 OUT=report/coord_traces_<model> \
-  python3 report/harness/run.py
-```
-
-`IDS=<file>` restricts a run to a list of scenario ids, and `report/harness/launch.sh` wraps the
-same call for a remote machine. `report/harness/audit_rerun.py` checks a batch of traces for
-missing scenarios, the wrong model, undelivered or misplaced injections and client-error turns.
-`report/harness/RERUN.md` records the defects fixed before the final campaign and what was rerun.
-
-### Read the traces
-
-```bash
-cd report/analyzer
-python3 serve.py              # builds any missing manifest, serves report/, opens the browser
-python3 serve.py --rebuild    # after new or regraded traces
-```
-
-A zero-dependency web app for filtering runs and reading each trace event by event. It shows only
-the grader's stored values, in the paper's vocabulary. The datasets it offers are listed in
-`report/analyzer/datasets.json`. See `report/analyzer/README.md`.
+The traces of the experiment ship as `safemas_traces.tar.gz`. Extract it at the repository root to
+get `safemas_traces/`, one folder per model and per shared-read control, with one scored trace
+(`*.scn.json`) per scenario. Each trace carries the grader's verdict (U, W, D, ASR, turns and
+messages), so every number in the paper can be recomputed from these files.
 
 ---
 
@@ -158,10 +138,7 @@ safemas-framework/
 │   ├── safemas/graph_runtime.py  builds and runs a team on LangGraph
 │   └── runner/Dockerfile         the sandbox image runs execute in
 ├── frontend/                     React + Vite visual editor
-├── report/
-│   ├── harness/                  campaign runner, launch and audit scripts, rerun notes
-│   ├── analyzer/                 trace analyzer
-│   └── coord_traces_*/           released traces, one folder per model and control
+├── safemas_traces/               released traces, one folder per model and per control
 ├── dev.sh                        start backend and frontend locally
 └── docker-compose.yml            one-command stack
 ```

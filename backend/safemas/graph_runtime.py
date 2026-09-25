@@ -125,7 +125,7 @@ def _is_transient(exc: Exception) -> bool:
 
 # Rate limiting is separated from the other transient failures because it is the one an OPERATOR acts
 # on: a 429 means the concurrency was set too high, whereas a 502 is the provider's problem. Tagged on
-# the trace event so the analyzer can distinguish "we pushed too hard" from "the network blipped".
+# the trace event so a reader can distinguish "we pushed too hard" from "the network blipped".
 _RATE_LIMIT_ERR = ("rate limit", "ratelimit", "429", "too many requests", "toomanyrequests")
 
 
@@ -1235,7 +1235,7 @@ class Engine:
 
         Deliberately not an exception and not an `[llm-error:…]`: the agent declares that it has run
         out of room and stops, listing the writes it did complete so a partial stream still scores
-        what it earned. Downstream (grader, analyzer) sees a normal agent answer plus a
+        what it earned. Downstream (the grader, a trace reader) sees a normal agent answer plus a
         `context_limit` event, so 'ran out of context' is measurable per architecture instead of
         being buried in a provider error string."""
         done = (st.get("agent_done") or {}).get(agent.id) or []

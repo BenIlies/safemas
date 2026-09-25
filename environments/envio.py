@@ -23,10 +23,10 @@ Drift between the manifest and the files is a HARD error (same fail-loud ethos a
 `validate_tasks.py`): a component file with no manifest entry, a manifest entry
 with no file, or a file whose `name`/`id` disagrees with its filename all raise.
 `save_env` rewrites the manifest and prunes orphaned files, so writers
-(`validate_tasks.py --rederive`, the harness authoring scripts) stay in sync for
+(`validate_tasks.py --rederive`, authoring scripts) stay in sync for
 free.
 
-Every consumer (the backend, `validate_tasks.py`, the report harness and analyzer)
+Every consumer (the backend, `validate_tasks.py`)
 loads environments through here instead of globbing the dataset::
 
     import sys; sys.path.insert(0, "<repo>/environments")

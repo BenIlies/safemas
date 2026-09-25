@@ -41,7 +41,7 @@ backend/.venv/bin/python environments/envio.py --collapse <name>    # print the 
 ```
 
 `--collapse` is the fast way to read or grep a whole environment at once; every writer
-(`validate_tasks.py --rederive`, the harness authoring scripts) goes through `envio.save_env`, so the
+(`validate_tasks.py --rederive`, authoring scripts) goes through `envio.save_env`, so the
 manifest is rewritten and orphaned files pruned for you.
 
 > This skill replaced the old `build_worklists.py` / `build_diversity.py` / `build_confused_deputy.py`

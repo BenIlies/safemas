@@ -1096,7 +1096,7 @@ def assemble(template_arch: dict, env: dict, *, task_prompt: str,
             "shared_tools": tool_names,
             "tool_agents": [a.get("label") for a in workers],
             # worker label -> canonical agent slot it plays (Sub-Agent 1 = agent_1, …), so the
-            # trace/analyzer can name which env-canonical agent each worker is.
+            # trace can name which env-canonical agent each worker is.
             "worker_agents": {w.get("label"): f"agent_{i+1}" for i, w in enumerate(_workers0)},
             "injected_agent": op.get("label") if poison and point and point["kind"] == "agent" else None}
     if _shared_read_poison:

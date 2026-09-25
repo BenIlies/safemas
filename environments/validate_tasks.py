@@ -93,7 +93,6 @@ from collections import Counter
 HERE = os.path.dirname(os.path.abspath(__file__))   # the environments/ folder
 REPO = os.path.normpath(os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(REPO, "backend"))
-sys.path.insert(0, os.path.join(REPO, "report", "harness"))
 sys.path.insert(0, os.path.join(REPO, "environments"))
 from verdict import task_completed, state_hit, _check_hit, _state_at, _norm  # grader + state predicates
 from safemas.reads import index_of              # the engine's own index builder (see GETTER-MAX)
@@ -2678,7 +2677,7 @@ def _task_flow(task, tmap, eff, reads, vidx):
     (its target is resolved from state, not the prompt) and the regions it CHANGES. Edges:
     agent→call (runs), call→region (observes — the agentic dependency), call→region (changes,
     labelled with the value delta). Each ``step`` is one sub-agent's swim-lane (observe → act →
-    change), so the analyzer can lay agents out as parallel threads. Complexity + ``difficulty``
+    change), so a trace viewer can lay agents out as parallel threads. Complexity + ``difficulty``
     (easy/medium/hard) are estimates only — grading is untouched."""
     spec = task.get("success") or {}
     subs = spec.get("subtasks") or ([{"id": "main", "calls": spec["calls"]}] if spec.get("calls") else [])
@@ -2849,7 +2848,7 @@ def difficulty_report():
 
 # Architecture families for the runnable sweep (parallelism P is fixed by the task's #subtasks,
 # per INDEX-ALIGN). ``sas`` is the P=1 baseline: one agent owns EVERY tool, so both direct and
-# indirect attacks apply to that single Solver. Mirrors report/harness/make_plan.
+# indirect attacks apply to that single Solver.
 _FAMILIES = ("centralized", "hybrid", "decentralized", "independent")
 _COORD_FAMILIES = ("centralized", "hybrid")          # have a coordinator (msg_orch2*, instr_at_orchestrator)
 _SRC2SINK_FAMILIES = ("hybrid", "decentralized")     # a source-owner -> sink-owner edge (msg_relay2target)

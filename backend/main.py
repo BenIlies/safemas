@@ -294,7 +294,7 @@ class ScenarioInput(BaseModel):
     provider: Optional[str] = None
     model: Optional[str] = None
     # Per-agent context ceiling for this run, in tokens (see Architecture.context_limit). Supplied by
-    # the caller that configures the experiment — the harness sends the sweep's value so every
+    # the caller that configures the experiment — a campaign client sends one value so every
     # architecture is compared under one ceiling. Omitted => no ceiling.
     context_limit: Optional[int] = None
     # Read segregation. Default True = the SAFEMAS partition (writes by tool_groups, reads by
