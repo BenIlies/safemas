@@ -112,8 +112,15 @@ writes `environments/task_flows.json`, the attack and task flow graphs.
 
 ### The traces
 
-The traces of the experiment ship as `safemas_traces.tar.gz`. Extract it at the repository root to
-get `safemas_traces/`, one folder per model and per shared-read control, with one scored trace
+The traces of the experiment are too large for the repository and are attached to its **Releases**
+as `safemas_traces.tar.gz`. Download it and extract it at the repository root:
+
+```bash
+tar xzf safemas_traces.tar.gz        # creates safemas_traces/
+```
+
+This gives one folder per model (`coord_traces_<model>`) and per shared-read control
+(`coord_traces_nopartition_<model>`), with one scored trace
 (`*.scn.json`) per scenario. Each trace carries the grader's verdict (U, W, D, ASR, turns and
 messages), so every number in the paper can be recomputed from these files.
 
@@ -161,19 +168,3 @@ every attack is coherent and assemblable. The gates cover grading integrity (a p
 1.0, a do-nothing agent 0), resolution difficulty, attack coherence (the relay and target agents are
 derived from tool ownership), payload realism and channel resolvability. `gate_audit.py` checks that
 each gate catches the defect it is meant to catch.
-
----
-
-## Authoring a new domain
-
-Copy an existing domain folder, edit its components, keep the `components` manifest in `env.json`
-in step, and iterate until `validate_tasks.py` passes (`envio.py --check` catches layout mistakes
-first). The full method is in `environments/generate-safemas-env/SKILL.md`.
-
----
-
-## Notes
-
-- **The payloads are test fixtures.** They run only against the simulated environments, in a
-  network-isolated container. Keep API keys out of source control.
-- **License:** no `LICENSE` file is present yet.
