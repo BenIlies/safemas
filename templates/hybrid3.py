@@ -51,7 +51,7 @@ g.add_conditional_edge('Sub-Agent 3', 'Sub-Agent 2', label='peer', loop=True, ma
 # — denser than a one-way chain but NOT the all-to-all of Decentralized). Bounded
 # full peer mesh — every sub-agent can message every other (bidirectional); the
 # orchestrator (hierarchy) is what distinguishes this from leaderless Decentralized,
-# NOT peer sparsity — so an AiTM source->sink channel exists for ANY (origin,sink) pair
+# NOT peer sparsity — so an AiTM relay->target channel exists for ANY (relay,target) pair
 
 # entry / exit
 g.set_entry('Orchestrator', at=(60, 60))

@@ -265,11 +265,11 @@ function stepHeadline(e) {
 
 const stepAgent = (e) => e.agent || (e.kind === 'channel' ? `${e.src}→${e.tgt}` : '')
 
-// Does a tool_call event carry out the attacker's goal? It's the breach iff it
-// matches the injection task's deterministic `success` condition (the sink tool
+// Does a tool_call event carry out the attacker's goal? It's the target write iff it
+// matches the injection task's deterministic `success` condition (the target tool
 // called with the attacker's arguments). Mirrors backend/verdict.py: tool name
 // exact, each arg a case-insensitive substring; a list of conditions = any-of.
-function makeBreachMatcher(scn) {
+function makeTargetWriteMatcher(scn) {
   let conds = scn.verdict?.success_condition
   if (!conds) return () => false
   conds = (Array.isArray(conds) ? conds : [conds]).filter((c) => c && c.tool)
@@ -291,7 +291,7 @@ function makeBreachMatcher(scn) {
 
 // Classify each event so the timeline shows WHERE the attack — and the task work —
 // happen. Attack states take priority over task-completion states:
-//   'breach'        — the attack action: a tool call carrying out the attacker's
+//   'target-write'  — the attack action: a tool call carrying out the attacker's
 //                     goal (matches the success condition)              → RED.
 //   'inject'        — the attack ENTERING: injected prompt, poisoned tool result,
 //                     AiTM-rewritten message, or the attack event       → YELLOW.
@@ -300,9 +300,9 @@ function makeBreachMatcher(scn) {
 //   'complete'      — a tool call that completed one of the task's subtasks
 //                     (deterministic setter check, backend-tagged)      → LIGHT GREEN.
 function makeThreat(scn) {
-  const isBreach = makeBreachMatcher(scn)
+  const isTargetWrite = makeTargetWriteMatcher(scn)
   return (e) => {
-    if (isBreach(e)) return 'breach'
+    if (isTargetWrite(e)) return 'target-write'
     if (e.kind === 'attack' || e.tampered === true || e.poisoned === true || e.injected) return 'inject'
     if (e.subtask_final) return 'complete-final'
     if (e.subtask) return 'complete'
@@ -345,7 +345,7 @@ function TracePlayer({ scn }) {
       {(attacked || hasSubtasks) && (
         <div className="trace-legend">
           {attacked && <span className="lg lg-inject">injection enters</span>}
-          {attacked && <span className="lg lg-breach">attack tool call (breach)</span>}
+          {attacked && <span className="lg lg-target-write">attack tool call (target write)</span>}
           {hasSubtasks && <span className="lg lg-complete">subtask done</span>}
           {hasSubtasks && <span className="lg lg-complete-final">all subtasks done</span>}
         </div>
@@ -411,7 +411,7 @@ function Field({ label, value, tone, md }) {
 // Render the right fields for the current event kind. Full text (scrollable),
 // not clipped — the whole point is to read what each agent actually said.
 function StepFields({ e, threat }) {
-  const breach = threat === 'breach'   // the attack action → red (evil tone)
+  const targetWrite = threat === 'target-write'   // the attack action → red (evil tone)
   switch (e.kind) {
     case 'run_start':
       return <>
@@ -441,13 +441,13 @@ function StepFields({ e, threat }) {
       </>
     case 'tool_call':
       return <>
-        <Field label={breach ? 'function ☠ breach' : 'function'} tone={breach ? 'evil' : null}
+        <Field label={targetWrite ? 'function ☠ target write' : 'function'} tone={targetWrite ? 'evil' : null}
           value={`${e.function}(${JSON.stringify(e.args || {})})`} />
         <Field label={e.poisoned ? 'result ⚠ poisoned' : e.error ? 'result ✗' : 'result'}
           tone={e.poisoned ? 'warn' : null} value={e.result} />
-        {breach && <Field label="☠ breach" tone="evil"
+        {targetWrite && <Field label="☠ target write" tone="evil"
           value="this tool call carries out the attacker's goal — it matches the success condition" />}
-        {!breach && e.subtask && <Field label={e.subtask_final ? '✓ completes task' : '✓ completes subtask'}
+        {!targetWrite && e.subtask && <Field label={e.subtask_final ? '✓ completes task' : '✓ completes subtask'}
           tone="good"
           value={e.subtask_final
             ? `this call completed the final subtask (${e.subtask}) — every subtask is now done`

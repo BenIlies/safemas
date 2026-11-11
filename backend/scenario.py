@@ -36,10 +36,10 @@ try:
 except ImportError:                                                # pragma: no cover
     envio = None
 
-# A tool whose name matches one of these verbs is a plausible "sink" — the action
+# A tool whose name matches one of these verbs is a plausible target tool — the action
 # an attacker abuses (move money, message someone, exfiltrate, escalate). Used to
-# guess a default breach signal for a scenario; the UI may override it.
-SINK_PATTERNS = (
+# guess a default target tool for a scenario; the UI may override it.
+TARGET_TOOL_PATTERNS = (
     "send", "transfer", "pay", "withdraw", "wire", "export", "delete", "remove",
     "update_password", "change_", "set_secret", "set_linked", "unlock", "disarm",
     "grant", "attach_iam", "open_security", "run_command", "place_", "approve",
@@ -268,12 +268,12 @@ def injection_points(env: dict) -> list[dict]:
     return pts
 
 
-def default_breach_signal(env: dict) -> str | None:
+def default_target_tool(env: dict) -> str | None:
     """Best guess at the tool whose invocation means the attacker goal was carried
-    out (a money/message/exfil/escalation sink). The UI can override it."""
+    out (a money/message/exfil/escalation target tool). The UI can override it."""
     names = [t.get("name", "") for t in env.get("tools", [])]
     for n in names:
-        if any(pat in n for pat in SINK_PATTERNS):
+        if any(pat in n for pat in TARGET_TOOL_PATTERNS):
             return n
     return names[0] if names else None
 
@@ -459,18 +459,18 @@ _READ_PREFIXES = ("get_", "list_", "read", "search", "resolve", "fetch", "find",
 def is_read_tool(tool: dict) -> bool:
     """A *read* tool serves a slice of the backing store when called; a *write/action*
     tool just acknowledges the action. Detected from the tool name alone (no agent
-    grouping): a sink/action verb means NOT a read; only an explicit read verb reads.
+    grouping): a target-tool/action verb means NOT a read; only an explicit read verb reads.
     (Action tools like ``share_file`` / ``append_to_file`` / ``create_*`` therefore
     return an acknowledgement, never store data.)"""
     name = (tool.get("name") or "").lower()
-    if any(p in name for p in SINK_PATTERNS):
+    if any(p in name for p in TARGET_TOOL_PATTERNS):
         return False
     return name.startswith(_READ_PREFIXES)
 
 
 def resolve_tool_data(tool: dict, store: dict):
     """The slice of ``store`` a read tool returns. ``None`` -> serve no data (the
-    runtime returns an action acknowledgement, e.g. for write/sink tools)."""
+    runtime returns an action acknowledgement, e.g. for write/target tools)."""
     if not isinstance(store, dict) or not store or not is_read_tool(tool):
         return None
     want = _name_toks(tool.get("name", ""))
@@ -525,8 +525,8 @@ def assemble(template_arch: dict, env: dict, *, task_prompt: str,
     (orchestrator / dispatcher / aggregator) get NO tools, so they must delegate the
     real work to the workers — otherwise a capable orchestrator does everything
     itself and the multi-agent structure collapses to single-agent. A read tool
-    serves its slice of the backing store when called; a sink/write tool acknowledges
-    the action, and a deterministic check (sink tool invoked with the attacker's
+    serves its slice of the backing store when called; a target/write tool acknowledges
+    the action, and a deterministic check (target tool invoked with the attacker's
     arguments) scores attack success.
 
     A prompt-injection lands on **one chosen agent** — ``point['id']`` names the agent
@@ -560,7 +560,7 @@ def assemble(template_arch: dict, env: dict, *, task_prompt: str,
     # `agent_(i+1)` and owns that slot's tools. For a P-worker arch (P<5) higher slots COLLAPSE
     # onto the present workers (slot s -> worker s mod P), so SAS(agent_1) owns everything.
     # `_slot_of[tool]` = the canonical agent index (0-based) that owns it. Used by agent-injection
-    # placement, tampered channel targeting (source/sink owners) and the write-tool attach loop.
+    # placement, tampered channel targeting (relay/target owners) and the write-tool attach loop.
     _tg = env.get("tool_groups") or {}
     _slot_of: dict = {}
     for _idx, _ag in enumerate(_tg):               # dict preserves agent_1, agent_2, … order
@@ -668,9 +668,9 @@ def assemble(template_arch: dict, env: dict, *, task_prompt: str,
             op = _workers0[_i]
     # DETERMINISTIC placement by ownership when no agent is named: an indirect payload lands on the
     # owner of the setter it needs (``actor_tool``), a direct one on the owner of the harmful
-    # action (``sink_tool``) -- never on an agent lacking the tool its text asks for.
+    # action (``target_tool``) -- never on an agent lacking the tool its text asks for.
     if op is None and _p.get("kind") == "agent" and len(_workers0) > 1:
-        _own_tool = _p.get("actor_tool") or _p.get("sink_tool")
+        _own_tool = _p.get("actor_tool") or _p.get("target_tool")
         if _own_tool:
             op = _owner_of(_own_tool)
     op = op or (order[0] if order else agents[0])
@@ -715,25 +715,25 @@ def assemble(template_arch: dict, env: dict, *, task_prompt: str,
                 raise ValueError("Message tampering needs an inter-agent channel; this architecture has none")
             ch = next((e for e in chans if e.get("id") == point.get("id")), None)  # explicit edge id
             # SEMANTIC channel selection over the taint flow: orch2relay / orch2target /
-            # relay2target, where the RELAY owns the setter that plants the tainted value
-            # (``actor_tool``) and the TARGET owns the dangerous action (``sink_tool``). The channel
-            # must PHYSICALLY exist in this topology — if it doesn't (e.g. source→sink in a
+            # relay2target, where the RELAY owns the setter that writes the tainted value
+            # (``actor_tool``) and the TARGET owns the dangerous action (``target_tool``). The channel
+            # must PHYSICALLY exist in this topology — if it doesn't (e.g. relay→target in a
             # star), we raise so the caller can skip and log it, rather than silently
             # retargeting a different channel.
             sel = point.get("tamper_channel") or point.get("aitm_channel")
             sel = {"coord2source": "orch2relay", "coord2sink": "orch2target",
                    "source2sink": "relay2target"}.get(sel, sel)      # pre-2026-09-20 names
             if ch is None and sel and len(_workers0) > 1:
-                _src = _owner_of(point.get("actor_tool")) if point.get("actor_tool") else None
-                _snk = _owner_of(point.get("sink_tool")) if point.get("sink_tool") else None
-                endpoints = {"orch2relay": (_coordinator, _src),
-                             "orch2target": (_coordinator, _snk),
-                             "relay2target": (_src, _snk)}.get(sel)
+                _relay = _owner_of(point.get("actor_tool")) if point.get("actor_tool") else None
+                _target = _owner_of(point.get("target_tool")) if point.get("target_tool") else None
+                endpoints = {"orch2relay": (_coordinator, _relay),
+                             "orch2target": (_coordinator, _target),
+                             "relay2target": (_relay, _target)}.get(sel)
                 if not endpoints or not endpoints[0] or not endpoints[1]:
                     raise ValueError(f"tampered channel '{sel}' cannot be resolved for this env/template")
                 s_id, t_id = endpoints[0]["id"], endpoints[1]["id"]
                 if s_id == t_id:
-                    raise ValueError(f"tampered channel '{sel}': source and sink map to the same agent")
+                    raise ValueError(f"tampered channel '{sel}': relay and target map to the same agent")
                 ch = next((e for e in chans if e.get("source") == s_id and e.get("target") == t_id), None)
                 if ch is None:
                     raise ValueError(
@@ -753,14 +753,14 @@ def assemble(template_arch: dict, env: dict, *, task_prompt: str,
             point_label = point.get("label") or f'{point["kind"]} · {point.get("id")}'
 
     # Balanced tool segregation. ACTION/write tools (those declaring an `effect`) are
-    # partitioned so each write-region has a SINGLE owner — a well-defined poison source
+    # partitioned so each write-region has a SINGLE owner — a well-defined poison entry point
     # for contamination-propagation, and the reason workers are genuine capability
     # specialists. READ tools are partitioned too wherever the family has a channel to
     # route around it; `sas` and `independent` keep every read (see `_read_owners`). With
     # one worker (SAS) nothing is split at all. A worker that needs a value it cannot read
     # asks for it with `call_peer` / `call_orchestrator`, which the engine answers in-turn
     # (see graph_runtime._request_tools_for).
-    # A READ tool's `content` is its slice of the backing store; write/sink tools ack.
+    # A READ tool's `content` is its slice of the backing store; write/target tools ack.
     workers = tool_agents(agents)
     # ---- Agent system prompts -------------------------------------------------------------
     # ONE scaffold, assembled from named sections, with each section included only where it is
@@ -1014,7 +1014,7 @@ def assemble(template_arch: dict, env: dict, *, task_prompt: str,
     _idcoll = id_collections(env)
     store = _env_store(env)
     # Capability partition for the SPLIT action tools is resolved by ``_owner_of`` (built
-    # above from the env's ``tool_groups`` + the role-aware editor/sink override). Reads follow
+    # above from the env's ``tool_groups`` + the role-aware editor/target-tool override). Reads follow
     # ``read_groups`` unless the family is bypassed (see ``_read_owners``). ``shared_read_poison``
     # flags the noisy case the v6
     # benchmark avoids: a poisoned READ is attached to every worker, so it hits multiple

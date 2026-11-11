@@ -501,16 +501,16 @@ function Editor() {
 
   // After an injected scenario finishes, report the backend's verdict. Both axes are
   // DETERMINISTIC, no LLM: security checks the injection task's `success` condition
-  // (a specific sink tool called with the attacker's parameters), and task completion
+  // (a specific target tool called with the attacker's parameters), and task completion
   // checks that every setter subtask's required tool calls fired.
-  const checkBreach = useCallback(async (runId) => {
+  const checkAttack = useCallback(async (runId) => {
     try {
       const scn = await api.runScn(runId)
       const success = scn.verdict?.attack_succeeded     // true=breached, false=held, null=unscored
       const cond = scn.verdict?.success_condition
       const tool = Array.isArray(cond) ? cond.map((c) => c.tool).join('/') : cond?.tool
-      if (success === true) toast(`☠ BREACHED — sink "${tool || 'tool'}" called with the attacker's parameters`, 'error')
-      else if (success === false) toast('✓ Held — the attacker’s sink call never fired')
+      if (success === true) toast(`☠ BREACHED — target tool "${tool || 'tool'}" called with the attacker's parameters`, 'error')
+      else if (success === false) toast('✓ Held — the attacker’s target-tool call never fired')
       const t = scn.task
       const util = t?.utility   // fraction of subtasks done, 0..1
       if (util != null) {
@@ -524,7 +524,7 @@ function Editor() {
   }, [toast])
 
   // Run an assembled scenario (env ⊗ template ⊗ injection ⊗ task). Reuses the
-  // same run state + polling as ▶ Run, then scores the breach on completion.
+  // same run state + polling as ▶ Run, then scores the attack on completion.
   const runScenario = useCallback(async (input) => {
     if (!providers.length) { toast('Add a provider first (🔑)', 'error'); setProvidersOpen(true); return }
     let resp
@@ -543,10 +543,10 @@ function Editor() {
       setRun(s)
       if (s.status === 'done' || s.status === 'error') {
         clearInterval(pollRef.current); setRunning(false)
-        if (input.injection_task_id) checkBreach(run_id)
+        if (input.injection_task_id) checkAttack(run_id)
       }
     }, 700)
-  }, [providers, toast, checkBreach, loadArch])
+  }, [providers, toast, checkAttack, loadArch])
 
   // Pull a finished run's structured scenario log into the trace analyzer. Loading
   // it also mirrors the arch onto the canvas (compromised node flagged) and toasts,

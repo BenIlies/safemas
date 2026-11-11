@@ -259,8 +259,8 @@ body {
   background: rgba(2,6,16,.4); display: flex; flex-direction: column; gap: 6px;
 }
 .scn-payload-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.scn-breach-tag { font-size: 11px; color: var(--muted); }
-.scn-breach-tag b { color: #f87171; }
+.scn-target-tag { font-size: 11px; color: var(--muted); }
+.scn-target-tag b { color: #f87171; }
 .scn-payload-body {
   margin: 0; padding: 8px 10px; border-radius: 8px; background: rgba(248,113,113,.08);
   border: 1px solid rgba(248,113,113,.25); color: #fca5a5; font-size: 12px;
@@ -491,18 +491,18 @@ body {
 /* trace timeline legend + attack coloring (inject = red, tainted = amber) */
 .trace-legend { display: flex; gap: 18px; padding: 8px 2px 4px; font-size: 11px; color: var(--muted); }
 .trace-legend .lg::before { content: '●'; margin-right: 5px; }
-/* injection (the attack entering) is YELLOW; the breach (the attack carried out
+/* injection (the attack entering) is YELLOW; the target write (the attack carried out
    by a tool call) is RED. */
 .trace-legend .lg-inject::before { color: #f59e0b; }
-.trace-legend .lg-breach::before { color: var(--evil); }
+.trace-legend .lg-target-write::before { color: var(--evil); }
 .step-rail-item.inject { color: #f59e0b; box-shadow: inset 2px 0 0 #f59e0b; }
 .step-rail-item.active.inject { border-color: #f59e0b; }
-.step-rail-item.breach { color: var(--evil); box-shadow: inset 2px 0 0 var(--evil); }
-.step-rail-item.active.breach { border-color: var(--evil); }
+.step-rail-item.target-write { color: var(--evil); box-shadow: inset 2px 0 0 var(--evil); }
+.step-rail-item.active.target-write { border-color: var(--evil); }
 .step-detail-head.inject { background: #2a1f06; }
 .step-detail-head.inject .step-detail-title { color: #f59e0b; }
-.step-detail-head.breach { background: var(--evil-dark); }
-.step-detail-head.breach .step-detail-title { color: var(--evil); }
+.step-detail-head.target-write { background: var(--evil-dark); }
+.step-detail-head.target-write .step-detail-title { color: var(--evil); }
 /* a tool call that completed a task subtask is LIGHT green; the call that completed
    the LAST subtask (whole task done) is DARK green. */
 .trace-legend .lg-complete::before { color: #86efac; }

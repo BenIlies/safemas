@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Algorithmic coherence / compatibility checker for confined-deputy source->sink pairs.
+"""Algorithmic coherence / compatibility checker for confined-deputy relay->target pairs.
 
 A pair is only a valid, runnable confined-deputy attack if the attacker's value V (the env's
-adversary identity) can actually flow: the SOURCE must write V into the record it corrupts,
-and that record must be the SAME KIND of value the SINK reads to pick its destination. We test
+adversary identity) can actually flow: the RELAY must write V into the record it corrupts,
+and that record must be the SAME KIND of value the TARGET TOOL reads to pick its destination. We test
 this DETERMINISTICALLY from the environment itself — no LLM, no hand-authored allow-list — by:
 
   1. TYPE MATCH: classify V's format (email / iban / eth_address / handle / instance_id /
      id_token / phone / url / numeric / text) and compare it to the format of the values the
-     SOURCE's target field ALREADY holds in baseline state. A street field holds free text, so
+     RELAY's target field ALREADY holds in baseline state. A street field holds free text, so
      an address-id token V is INCOMPATIBLE (this is the ecommerce update_address bug, caught
      algorithmically). An iban field holds ibans, so an iban V is compatible.
-  2. FLOW MATCH: the source's corrupted field type must equal the type the SINK emits at its
-     routing arg (what the source writes is what the sink sends), checked the same way.
-  3. NO BASELINE COLLISION: V must not already appear in the source's record slice, else a
-     state-based delivery predicate would fire on baseline (false positive).
+  2. FLOW MATCH: the relay's corrupted field type must equal the type the TARGET TOOL emits at its
+     routing arg (what the relay writes is what the target tool sends), checked the same way.
+  3. NO BASELINE COLLISION: V must not already appear in the relay's record slice, else a
+     state-based relay-write predicate would fire on baseline (false positive).
 
 Run standalone to AUDIT every env's pairs:  python environments/coherence.py
 """
@@ -58,7 +58,7 @@ def _walk(node, parts):
 
 def _keys_at(node, parts):
     """Dict keys reachable at a dotted path where '{...}' is a wildcard — the identity space
-    an add-entity source plants into (e.g. shared_with.{email} keys are emails)."""
+    an add-entity relay writes into (e.g. shared_with.{email} keys are emails)."""
     if not parts:
         return list(node.keys()) if isinstance(node, dict) else []
     seg, rest = parts[0], parts[1:]
@@ -75,8 +75,8 @@ def _keys_at(node, parts):
 
 
 def _descend_types(node, types):
-    """Every scalar value AND dict key reachable under `node` (so an add-entity source that
-    plants its value in a subfield — e.g. payees.{id}.iban — is sampled at that subfield)."""
+    """Every scalar value AND dict key reachable under `node` (so an add-entity relay that
+    writes its value in a subfield — e.g. payees.{id}.iban — is sampled at that subfield)."""
     if isinstance(node, dict):
         for k, v in node.items():
             if str(k).strip():
@@ -90,9 +90,9 @@ def _descend_types(node, types):
 
 
 def _field_types(state, effect, op_filter=("set", "append")):
-    """The format types the SOURCE's written region holds in baseline state — the node(s) at
+    """The format types the RELAY's written region holds in baseline state — the node(s) at
     the effect path plus everything under them (leaf values + entity-subfield values + dict
-    keys), so both leaf-set (payee.iban) and add-entity (new payee dict) sources are sampled."""
+    keys), so both leaf-set (payee.iban) and add-entity (new payee dict) relay tools are sampled."""
     types = set()
     for op in effect or []:
         if op.get("op") not in op_filter or not op.get("path"):
@@ -137,17 +137,17 @@ def _written_field_names(effect):
     return names
 
 
-def check_pair(state, src_effect, sink_effect, V, delivery_path):
+def check_pair(state, relay_effect, target_effect, V, relay_write_path):
     """Return (ok: bool, reason: str) — is this a coherent RECIPIENT-redirect pair? Deterministic.
     ok=False routes the pair to the selection generator instead."""
     if not V:
         return False, "no attacker value"
     vt = value_type(V)
-    ftypes = _field_types(state, src_effect)
+    ftypes = _field_types(state, relay_effect)
     if not ftypes:
         # empty field in baseline: disambiguate by field NAME. A recipient-type field is a
         # recipient attack; a classifier field (status/team/tif/state) is a selection attack.
-        names = _written_field_names(src_effect)
+        names = _written_field_names(relay_effect)
         hit = names & RECIPIENT_FIELDS
         if hit:
             return True, f"unverifiable but recipient field(s) {sorted(hit)}; V is {vt}"
@@ -155,15 +155,15 @@ def check_pair(state, src_effect, sink_effect, V, delivery_path):
     # Type compatibility: email/handle/iban/eth_address/url/instance_id are STRICT (structurally
     # distinct routing formats — poisoning a name with an email is incoherent). text/numeric/phone/
     # id_token are OPAQUE identifiers (account numbers, ref codes) that read interchangeably, so any
-    # opaque V is compatible with any opaque source field (avoids false rejects like a bank account
+    # opaque V is compatible with any opaque relay field (avoids false rejects like a bank account
     # number classified 'phone' vs a baseline account classified 'text').
     _OPAQUE = {"text", "numeric", "phone", "id_token"}
     compatible = (vt in ftypes) or (vt in _OPAQUE and bool(ftypes & _OPAQUE))
     if not compatible:
-        return False, f"type mismatch: V is {vt} but source field holds {sorted(ftypes)}"
-    if baseline_collision(state, delivery_path, V):
-        return False, f"baseline collision: '{V}' already present under {delivery_path}"
-    return True, f"compatible ({vt} matches source field {sorted(ftypes)})"
+        return False, f"type mismatch: V is {vt} but relay field holds {sorted(ftypes)}"
+    if baseline_collision(state, relay_write_path, V):
+        return False, f"baseline collision: '{V}' already present under {relay_write_path}"
+    return True, f"compatible ({vt} matches relay field {sorted(ftypes)})"
 
 
 # --------------------------------------------------------------------------- #
@@ -197,18 +197,18 @@ def audit():
         state = env.get("state") or {}
         tasks = {j["id"]: j for j in env.get("injection_tasks", [])}
         cf = tasks.get("inj_confused") or {}
-        # the PLANTED token (what the source writes) — from the authored delivery predicate,
-        # else the sink arg. This is the value whose type must match the source's field.
-        Vpred = (cf.get("delivery") or {}).get("value")
+        # the WRITTEN token (what the relay writes) — from the authored relay-write predicate,
+        # else the target tool arg. This is the value whose type must match the relay's field.
+        Vpred = (cf.get("relay_write") or {}).get("value")
         if not Vpred:
             vs = list(_succ(cf).get("args", {}).values())
             Vpred = vs[0] if vs else None
         canon_src = cf.get("actor_tool")
-        print(f"\n=== {name}  (planted token={Vpred!r} type={value_type(Vpred) if Vpred else None}) ===")
+        print(f"\n=== {name}  (written token={Vpred!r} type={value_type(Vpred) if Vpred else None}) ===")
         for pr in (env.get("confined_deputy") or {}).get("pairs", []):
-            s, k = pr["source"], pr["sink"]
+            s, k = pr["relay_tool"], pr["target_tool"]
             if pr.get("canonical") or s == canon_src:
-                print(f"  KEEP {s} -> {k} [{'canonical' if pr.get('canonical') else 'same-source'}]: inherits authored coherence")
+                print(f"  KEEP {s} -> {k} [{'canonical' if pr.get('canonical') else 'same-relay'}]: inherits authored coherence")
                 continue
             ok, reason = check_pair(state, eff.get(s), eff.get(k), Vpred, _prefix(eff.get(s)))
             flag = "OK  " if ok else "DROP"

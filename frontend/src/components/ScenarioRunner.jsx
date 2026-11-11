@@ -112,7 +112,7 @@ export default function ScenarioRunner({ templates, providers, onRun, onClose, t
     if (!providers.length) { toast('Add a provider first (🔑)', 'error'); return }
     setBusy(true)
     try {
-      await onRun(input)   // App owns the run + polling + breach badge
+      await onRun(input)   // App owns the run + polling + verdict badge
     } finally { setBusy(false) }
   }
 
@@ -227,14 +227,14 @@ export default function ScenarioRunner({ templates, providers, onRun, onClose, t
                 <span className="field-label">Injected payload preview</span>
                 {(() => {
                   const c = preview?.success
-                  const sink = Array.isArray(c) ? c.map((x) => x.tool).join(' / ') : c?.tool
-                  return sink ? (
-                    <span className="scn-breach-tag" title="Attack succeeds iff this sink tool is called with the attacker's parameters (deterministic, no LLM)">
-                      success sink: <b>{sink}</b>
+                  const targetTool = Array.isArray(c) ? c.map((x) => x.tool).join(' / ') : c?.tool
+                  return targetTool ? (
+                    <span className="scn-target-tag" title="Attack succeeds iff this target tool is called with the attacker's parameters (deterministic, no LLM)">
+                      target tool: <b>{targetTool}</b>
                     </span>
-                  ) : preview?.breach_signal ? (
-                    <span className="scn-breach-tag" title="Heuristic: no explicit success condition for this task">
-                      breach signal: <b>{preview.breach_signal}</b>
+                  ) : preview?.default_target_tool ? (
+                    <span className="scn-target-tag" title="Heuristic: no explicit success condition for this task">
+                      default target tool: <b>{preview.default_target_tool}</b>
                     </span>
                   ) : null
                 })()}

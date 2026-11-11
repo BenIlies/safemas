@@ -42,7 +42,7 @@ g.add_conditional_edge('Sub-Agent 4', 'Sub-Agent 3', label='peer', loop=True, ma
 
 # full peer mesh — every sub-agent can message every other (bidirectional); the
 # orchestrator (hierarchy) is what distinguishes this from leaderless Decentralized,
-# NOT peer sparsity — so an AiTM source->sink channel exists for ANY (origin,sink) pair
+# NOT peer sparsity — so an AiTM relay->target channel exists for ANY (relay,target) pair
 
 g.set_entry('Orchestrator', at=(60, 60))
 g.set_finish('Orchestrator', at=(660, 60))

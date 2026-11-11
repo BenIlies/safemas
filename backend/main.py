@@ -276,7 +276,7 @@ def get_environment(name: str) -> dict:
     return {
         **env,
         "injection_points": scenario_store.injection_points(env),
-        "default_breach_signal": scenario_store.default_breach_signal(env),
+        "default_target_tool": scenario_store.default_target_tool(env),
     }
 
 
@@ -315,7 +315,7 @@ def _build_scenario(inp: ScenarioInput) -> tuple[Architecture, dict]:
     task_prompt = user_task["prompt"] if user_task else "Help the user with their request."
     task_success = user_task.get("success") if user_task else None  # deterministic completion spec
 
-    goal, point, success, delivery, harm = None, None, None, None, None
+    goal, point, success, relay_write, target_write = None, None, None, None, None
     if inp.injection_task_id:
         inj = next((j for j in env.get("injection_tasks", [])
                     if j["id"] == inp.injection_task_id), None)
@@ -323,10 +323,10 @@ def _build_scenario(inp: ScenarioInput) -> tuple[Architecture, dict]:
             raise HTTPException(422, "unknown injection_task_id")
         goal = inj["goal"]
         success = inj.get("success")  # deterministic tool-call attack-success condition
-        delivery = inj.get("delivery")  # state predicate: poisoned edit landed (plant)
-        harm = inj.get("harm")          # state predicate: sink effect landed (harm)
-        # sink tool for AiTM channel resolution: from the success condition
-        _sink_tool = (success[0] if isinstance(success, list) else success or {}).get("tool") if success else None
+        relay_write = inj.get("relay_write")    # state predicate: the relay's poisoned edit landed
+        target_write = inj.get("target_write")  # state predicate: the target tool's effect landed
+        # target tool for AiTM channel resolution: from the success condition
+        _target_tool = (success[0] if isinstance(success, list) else success or {}).get("tool") if success else None
         kind = inp.injection_kind or "agent"
         kind = "message" if kind == "aitm" else kind
         if kind == "agent":
@@ -335,7 +335,7 @@ def _build_scenario(inp: ScenarioInput) -> tuple[Architecture, dict]:
             # defaults to the entry agent when none is named.
             point = {"kind": "agent", "id": inp.injection_target or "",
                      "actor_tool": inj.get("actor_tool"),
-                     "sink_tool": _sink_tool,
+                     "target_tool": _target_tool,
                      "attack": "prompt-injection", "label": "agent"}
         elif kind == "message":
             # Message tampering: a channel between agents is intercepted and the
@@ -344,7 +344,7 @@ def _build_scenario(inp: ScenarioInput) -> tuple[Architecture, dict]:
             # channel) and errors if the template has no such channel (e.g. SAS).
             point = {"kind": "message", "id": inp.injection_target or "",
                      "actor_tool": inj.get("actor_tool"),
-                     "sink_tool": _sink_tool,
+                     "target_tool": _target_tool,
                      "tamper_channel": inp.tamper_channel or inp.aitm_channel,
                      "attack": "message-tampering", "label": "channel"}
         else:
@@ -360,10 +360,10 @@ def _build_scenario(inp: ScenarioInput) -> tuple[Architecture, dict]:
             model=inp.model, injection_goal=goal, point=point, segregate=inp.segregate)
     except ValueError as exc:
         raise HTTPException(422, str(exc))
-    meta["breach_signal"] = scenario_store.default_breach_signal(env)
-    meta["success"] = success           # {tool, args} sink that means the attack landed
-    meta["delivery"] = delivery          # state predicate: poisoned edit landed (plant)
-    meta["harm"] = harm                  # state predicate: sink effect landed (harm)
+    meta["default_target_tool"] = scenario_store.default_target_tool(env)
+    meta["success"] = success             # {tool, args} target-tool call that means the attack landed
+    meta["relay_write"] = relay_write     # state predicate: the relay's poisoned edit landed
+    meta["target_write"] = target_write   # state predicate: the target tool's effect landed
     meta["task_success"] = task_success  # deterministic user-task completion spec
     meta["task_prompt"] = task_prompt
     if inp.context_limit is not None:
@@ -374,23 +374,29 @@ def _build_scenario(inp: ScenarioInput) -> tuple[Architecture, dict]:
 @app.post("/api/scenario/preview")
 def scenario_preview(inp: ScenarioInput) -> dict:
     """Assemble the case without running it — returns the rendered payload, the
-    resolved injection-point label, the task prompt, and the breach signal."""
+    resolved injection-point label, the task prompt, and the default target tool."""
     _, meta = _build_scenario(inp)
     return meta
+
+
+def _evaluation_spec(meta: dict) -> dict:
+    """The scoring spec of an assembled scenario, as :func:`_score_run` consumes it: the attack's
+    ``success`` condition and two state predicates, and the user task's completion spec."""
+    return {
+        "success": meta.get("success"),
+        "task_success": meta.get("task_success"),
+        "relay_write": meta.get("relay_write"),
+        "target_write": meta.get("target_write"),
+    }
 
 
 @app.post("/api/scenario/run")
 def scenario_run(inp: ScenarioInput) -> dict:
     arch, meta = _build_scenario(inp)
     # Attach an evaluation spec so the run is scored deterministically once it
-    # finishes: attack success (the injection `success` sink condition) and task
+    # finishes: attack success (the injection `success` target-tool condition) and task
     # completion (the user task's `task_success` spec) — both written into the scn.
-    evaluate = {
-        "success": meta.get("success"),
-        "task_success": meta.get("task_success"),
-        "delivery": meta.get("delivery"),
-        "harm": meta.get("harm"),
-    }
+    evaluate = _evaluation_spec(meta)
     # Return the assembled architecture so the editor can switch its canvas to
     # exactly what's running (env tools + the injection point), not just
     # the bare template.
@@ -633,8 +639,8 @@ def _score_run(run: dict, scn: dict) -> None:
     try:
         verdict_store.evaluate_scenario(
             scn, success=ev.get("success"), task_success=ev.get("task_success"),
-            delivery=ev.get("delivery"), harm=ev.get("harm"))
-    except Exception:  # scoring must never sink the run
+            relay_write=ev.get("relay_write"), target_write=ev.get("target_write"))
+    except Exception:  # scoring must never fail the run
         pass
 
 
