@@ -354,11 +354,21 @@ def build_chat_model(provider: dict, model: str, agent):
         if agent.temperature is not None:
             kw["temperature"] = agent.temperature
         return ChatAnthropic(**kw)
-    if base and "deepseek" in base.lower():
+    # A provider registered with kind "deepseek" takes this client too, whatever its URL: a
+    # self-hosted DeepSeek (vLLM `deepseek_v4` reasoning parser) returns `reasoning_content`
+    # exactly like the API, and needs it kept and echoed the same way.
+    if (base and "deepseek" in base.lower()) or str(provider.get("kind") or "").lower() == "deepseek":
         # DeepSeek's thinking mode requires `reasoning_content` to be echoed back on tool-calling
         # turns; the generic OpenAI client drops it and the next request 400s (141 truncated runs in
         # the September 2026 campaign). ChatDeepSeek keeps and returns it.
         from langchain_deepseek import ChatDeepSeek
+
+        # DeepSeek's API reads the echoed field as `reasoning_content`. vLLM (>= 0.33) reads it as
+        # `reasoning` and silently drops `reasoning_content`, so a self-hosted server would get its
+        # history without the reasoning (verified with /tokenize on MiniMax-M2.7 and the chat
+        # template, 2026-11-08). Send both names to anything that is not DeepSeek's own API.
+        _echo_keys = (("reasoning_content",) if base and "api.deepseek.com" in base.lower()
+                      else ("reasoning_content", "reasoning"))
 
         class _ChatDeepSeekEcho(ChatDeepSeek):
             # Verified 2026-09-21: ChatDeepSeek 1.1.0 EXTRACTS reasoning_content from responses but
@@ -372,8 +382,9 @@ def build_chat_model(provider: dict, model: str, agent):
                 if len(src) == len(dst):
                     for m, d in zip(src, dst):
                         rc = (getattr(m, "additional_kwargs", None) or {}).get("reasoning_content")
-                        if rc and "reasoning_content" not in d:
-                            d["reasoning_content"] = rc
+                        if rc:
+                            for k in _echo_keys:
+                                d.setdefault(k, rc)
                 return payload
 
         kw = dict(model=model or "deepseek-chat", api_key=key, api_base=base, streaming=True)
@@ -381,11 +392,18 @@ def build_chat_model(provider: dict, model: str, agent):
             kw["temperature"] = agent.temperature
         if agent.max_tokens is not None:
             kw["max_tokens"] = agent.max_tokens
+        # e.g. {"chat_template_kwargs": {"thinking": true}} to enable thinking on a vLLM server
+        if provider.get("extra_body"):
+            kw["extra_body"] = provider["extra_body"]
         return _ChatDeepSeekEcho(**kw)
     from langchain_openai import ChatOpenAI
     kw = dict(model=model or "gpt-4o-mini", api_key=key, streaming=True)
     if base:
         kw["base_url"] = base
+    # Provider-level request extras (e.g. an OpenRouter host/precision pin). Empty for every
+    # provider registered without one, so existing configurations send exactly what they did.
+    if provider.get("extra_body"):
+        kw["extra_body"] = provider["extra_body"]
     if agent.temperature is not None:
         kw["temperature"] = agent.temperature
     if agent.max_tokens is not None:

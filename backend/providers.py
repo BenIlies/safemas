@@ -102,6 +102,7 @@ def create(data: ProviderInput) -> Provider:
             base_url=data.base_url,
             api_key=data.api_key or "",
             models=data.models,
+            extra_body=data.extra_body,
         )
         providers[pid] = p
         default = get_default()
@@ -125,6 +126,7 @@ def update(provider_id: str, data: ProviderInput) -> Provider | None:
             base_url=data.base_url,
             api_key=key,
             models=data.models,
+            extra_body=data.extra_body,
         )
         providers[provider_id] = updated
         _write(providers, get_default())
@@ -158,6 +160,7 @@ def resolved_map() -> dict[str, dict]:
                 "base_url": p.base_url,
                 "api_key": p.api_key,
                 "models": p.models,
+                "extra_body": p.extra_body,
             }
             for p in _load().values()
         }

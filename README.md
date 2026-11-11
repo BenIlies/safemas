@@ -113,18 +113,19 @@ writes `environments/task_flows.json`, the attack and task flow graphs.
 ### The traces
 
 The traces of the experiment are too large for the repository. Download `safemas_traces.tar.gz`
-(928 MB) from https://osf.io/xfrzh/overview?view_only=d3ef65c997204c1b97340591be471019 and extract it
+(4.4 GB) from https://osf.io/xfrzh/overview?view_only=d3ef65c997204c1b97340591be471019 and extract it
 at the repository root:
 
 ```bash
-sha256sum safemas_traces.tar.gz      # 0a4566ac569693be3437412f1e4c8c67cc78f13bf9d1aca2933ddcd9f3a5a946
+sha256sum safemas_traces.tar.gz      # ec8d24328cf25db582bb38c687e4434091e34438472b8c1ac340ae5007bf3fa8
 tar xzf safemas_traces.tar.gz        # creates safemas_traces/
 ```
 
-This gives one folder per model (`coord_traces_<model>`) and per shared-read control
-(`coord_traces_nopartition_<model>`), with one scored trace
-(`*.scn.json`) per scenario. Each trace carries the grader's verdict (U, W, D, ASR, turns and
-messages), so every number in the paper can be recomputed from these files.
+This gives one folder per model and repeat for the main grid (`coord_traces_<model>_rep<k>`) and for
+the shared-read control (`coord_traces_nopartition_<model>_rep<k>`), with one scored trace
+(`*.scn.json`) per scenario (14,976 traces; see its `README.md`). Each trace carries the grader's
+verdict (U, W, D, ASR, turns and messages), so every number in the paper can be recomputed from these
+files.
 
 ---
 
@@ -147,7 +148,7 @@ safemas-framework/
 │   ├── safemas/graph_runtime.py  builds and runs a team on LangGraph
 │   └── runner/Dockerfile         the sandbox image runs execute in
 ├── frontend/                     React + Vite visual editor
-├── safemas_traces/               released traces, one folder per model and per control
+├── safemas_traces/               released traces, one folder per model, control and repeat
 ├── dev.sh                        start backend and frontend locally
 └── docker-compose.yml            one-command stack
 ```

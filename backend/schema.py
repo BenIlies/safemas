@@ -189,6 +189,10 @@ class Provider(BaseModel):
     base_url: str = ""           # for openai-compatible / self-hosted endpoints
     api_key: str = ""            # secret — persisted locally, never serialised out
     models: list[str] = Field(default_factory=list)
+    # Extra JSON merged into every request body (openai-compatible engine only). Used to pin an
+    # OpenRouter host and precision, e.g. {"provider": {"order": ["novita"], "quantizations":
+    # ["fp8"], "allow_fallbacks": false}}, so every call of a campaign hits the same serving.
+    extra_body: dict = Field(default_factory=dict)
 
     @property
     def engine(self) -> str:
@@ -204,6 +208,7 @@ class ProviderPublic(BaseModel):
     api: ProviderApi = "openai"
     base_url: str = ""
     models: list[str] = Field(default_factory=list)
+    extra_body: dict = Field(default_factory=dict)
     has_key: bool = False
     default: bool = False   # the provider new agents inherit (set server-side)
 
@@ -216,6 +221,7 @@ class ProviderPublic(BaseModel):
             api=p.engine,
             base_url=p.base_url,
             models=p.models,
+            extra_body=p.extra_body,
             has_key=bool(p.api_key),
         )
 
@@ -230,3 +236,4 @@ class ProviderInput(BaseModel):
     base_url: str = ""
     api_key: Optional[str] = None
     models: list[str] = Field(default_factory=list)
+    extra_body: dict = Field(default_factory=dict)
