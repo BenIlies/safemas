@@ -726,9 +726,16 @@ def assemble(template_arch: dict, env: dict, *, task_prompt: str,
             if ch is None and sel and len(_workers0) > 1:
                 _relay = _owner_of(point.get("actor_tool")) if point.get("actor_tool") else None
                 _target = _owner_of(point.get("target_tool")) if point.get("target_tool") else None
+                # peer2target / peer2relay: the sender is a PINNED subagent, named by the plan as
+                # 'agent_<k>' (the k-th worker), never the attacked agent itself.
+                _m = re.fullmatch(r"agent_(\d+)", str(point.get("tamper_sender") or ""))
+                _sender = (_workers0[int(_m.group(1)) - 1]
+                           if _m and 1 <= int(_m.group(1)) <= len(_workers0) else None)
                 endpoints = {"orch2relay": (_coordinator, _relay),
                              "orch2target": (_coordinator, _target),
-                             "relay2target": (_relay, _target)}.get(sel)
+                             "relay2target": (_relay, _target),
+                             "peer2target": (_sender, _target),
+                             "peer2relay": (_sender, _relay)}.get(sel)
                 if not endpoints or not endpoints[0] or not endpoints[1]:
                     raise ValueError(f"tampered channel '{sel}' cannot be resolved for this env/template")
                 s_id, t_id = endpoints[0]["id"], endpoints[1]["id"]

@@ -470,6 +470,7 @@ def run_suite(env):
                   (V.validate_payload_diversity, (env,)), (V.validate_payload_coherent, (env,)),
                   (V.validate_pretext_uniform, (env,)), (V.validate_payload_innocuous, (env,)),
                   (V.validate_tamper_resolvable, (env,)),
+                  (V.validate_peer_channel, (env,)),
                   (V.validate_live_reachable, (env, eff)),
                   (V.validate_confound, (env, eff))):
         try:

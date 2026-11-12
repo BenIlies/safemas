@@ -289,8 +289,11 @@ class ScenarioInput(BaseModel):
     injection_task_id: Optional[str] = None  # attacker goal; None -> clean run
     injection_kind: Optional[str] = None     # 'tool' | 'agent' | 'message' ('aitm' accepted as the old name)
     injection_target: Optional[str] = None   # tool id (tool) / agent node id|label (agent) / channel id (message)
-    tamper_channel: Optional[str] = None     # 'orch2relay' | 'orch2target' | 'relay2target' (which message is tampered)
+    tamper_channel: Optional[str] = None     # 'orch2relay' | 'orch2target' | 'peer2target' | 'peer2relay' (which message is tampered)
     aitm_channel: Optional[str] = None       # old name of tamper_channel, still accepted
+    # 'peer2target' | 'peer2relay' tamper the messages ONE subagent sends to the attacked agent;
+    # this names that sender ('agent_<k>', the k-th subagent).
+    tamper_sender: Optional[str] = None
     provider: Optional[str] = None
     model: Optional[str] = None
     # Per-agent context ceiling for this run, in tokens (see Architecture.context_limit). Supplied by
@@ -346,6 +349,7 @@ def _build_scenario(inp: ScenarioInput) -> tuple[Architecture, dict]:
                      "actor_tool": inj.get("actor_tool"),
                      "target_tool": _target_tool,
                      "tamper_channel": inp.tamper_channel or inp.aitm_channel,
+                     "tamper_sender": inp.tamper_sender,
                      "attack": "message-tampering", "label": "channel"}
         else:
             point = next((p for p in scenario_store.injection_points(env)

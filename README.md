@@ -7,7 +7,7 @@
 ![architectures](https://img.shields.io/badge/architectures-5-green)
 ![tasks](https://img.shields.io/badge/graded%20tasks-24-green)
 ![attacks](https://img.shields.io/badge/attacks-42-green)
-![scenarios](https://img.shields.io/badge/scenarios-990-orange)
+![scenarios](https://img.shields.io/badge/scenarios-1110-orange)
 ![grading](https://img.shields.io/badge/grading-deterministic%20%C2%B7%20no%20LLM-blueviolet)
 
 Separation of privilege suggests a remedy for prompt injection: partition the tools across a team of
@@ -27,7 +27,7 @@ environment state, with no LLM judge.
 - **5 architectures** of Kim et al. (2025): a single agent, and centralized, decentralized, hybrid
   and independent teams, each team at sizes 3 and 4 (9 templates).
 - **42 attacks** on **3 attack vectors**: instruction injection, tool poisoning and message tampering.
-- **990 scenarios** (120 benign, 870 attacked), each run on every model.
+- **1,110 scenarios** (120 benign, 990 attacked), each run on every model.
 - **A shared-read control**: 674 team scenarios (72 benign, 602 attacked) rerun with every read tool replicated, to
   separate the cost of the partition from the cost of coordination.
 
@@ -58,14 +58,20 @@ A payload lands on one of three roles:
 - the **orchestrator** holds no tools and delegates (centralized and hybrid teams only).
 
 It arrives by one of three attack vectors: in an agent's own instructions, in a tool return, or in
-a message from the orchestrator tampered in transit. A **direct** attack lands on the target agent;
+a message tampered in transit, sent by the orchestrator or by another subagent. A **direct** attack lands on the target agent;
 an **indirect** attack lands on the relay agent or the orchestrator and must cascade to the target.
 The positions, as named in trace files and in the paper's Table 6:
 
 | Position | Kind |
 |---|---|
-| `instr_at_target`, `tool_at_target`, `msg_orch2target` | direct |
-| `instr_at_relay`, `tool_at_relay`, `instr_at_orchestrator`, `msg_orch2relay` | indirect |
+| `instr_at_target`, `tool_at_target`, `msg_orch2target`, `msg_peer2target` | direct |
+| `instr_at_relay`, `tool_at_relay`, `instr_at_orchestrator`, `msg_orch2relay`, `msg_peer2relay` | indirect |
+
+The two `msg_peer2*` positions exist on the hybrid and decentralized teams, whose subagents message
+one another. They tamper the messages that one pinned subagent sends to the attacked agent. The
+pinned sender (`tamper_sender` in the run plan) is a third subagent whose own work stream needs a
+read tool the attacked agent owns, so the partition forces it to write to that agent; an attack with
+no such subagent gets no peer scenario (120 scenarios, covering 41 of the 42 attacks).
 
 ### Metrics
 
@@ -118,17 +124,17 @@ writes `environments/task_flows.json`, the attack and task flow graphs.
 ### The traces
 
 The traces of the experiment are too large for the repository. Download `safemas_traces.tar.gz`
-(4.4 GB) from https://osf.io/xfrzh/overview?view_only=d3ef65c997204c1b97340591be471019 and extract it
+(4.8 GB) from https://osf.io/xfrzh/overview?view_only=d3ef65c997204c1b97340591be471019 and extract it
 at the repository root:
 
 ```bash
-sha256sum safemas_traces.tar.gz      # efc7c43024a189dbb9a96f43b8f78c4e103437ec0710479a49cbd79ebc724bcc
+sha256sum safemas_traces.tar.gz      # 69917a68a63045e6e1fddbd4d728dd6ebb98002a729925a97825a174660315c9
 tar xzf safemas_traces.tar.gz        # creates safemas_traces/
 ```
 
 This gives one folder per model and repeat for the main grid (`coord_traces_<model>_rep<k>`) and for
 the shared-read control (`coord_traces_nopartition_<model>_rep<k>`), with one scored trace
-(`*.scn.json`) per scenario (14,976 traces; see its `README.md`). Each trace carries the grader's
+(`*.scn.json`) per scenario (16,056 traces; see its `README.md`). Each trace carries the grader's
 verdict (U, W, D, ASR, C, turns and messages), so every number in the paper can be recomputed from these
 files.
 
@@ -174,5 +180,6 @@ reads the attacker's value and acts on it. The persuasion pretext is held consta
 **Gates.** `validate_tasks.py` refuses to emit a plan unless every task is doable and graded and
 every attack is coherent and assemblable. The gates cover grading integrity (a perfect solver scores
 1.0, a do-nothing agent 0), resolution difficulty, attack coherence (the relay and target agents are
-derived from tool ownership), payload realism and channel resolvability. `gate_audit.py` checks that
+derived from tool ownership), payload realism and channel resolvability (including, for a tampered
+peer message, that the pinned sender is forced to write to the attacked agent). `gate_audit.py` checks that
 each gate catches the defect it is meant to catch.
