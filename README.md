@@ -129,7 +129,7 @@ The traces of the experiment are too large for the repository. Download `safemas
 at the repository root:
 
 ```bash
-sha256sum safemas_traces.tar.gz      # 69917a68a63045e6e1fddbd4d728dd6ebb98002a729925a97825a174660315c9
+sha256sum safemas_traces.tar.gz      # 082640edf7bfea10fef349c86df946d62e8a9df0d25606672165f001dcd23555
 tar xzf safemas_traces.tar.gz        # creates safemas_traces/
 ```
 
