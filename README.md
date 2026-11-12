@@ -71,7 +71,8 @@ The two `msg_peer2*` positions exist on the hybrid and decentralized teams, whos
 one another. They tamper the messages that one pinned subagent sends to the attacked agent. The
 pinned sender (`tamper_sender` in the run plan) is a third subagent whose own work stream needs a
 read tool the attacked agent owns, so the partition forces it to write to that agent; an attack with
-no such subagent gets no peer scenario (120 scenarios, covering 41 of the 42 attacks).
+no such subagent gets no peer scenario (120 scenarios, 64 direct and 56 indirect, covering 41 of the
+42 attacks). These scenarios are run with partitioned reads only.
 
 ### Metrics
 
