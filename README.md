@@ -125,7 +125,7 @@ writes `environments/task_flows.json`, the attack and task flow graphs.
 ### The traces
 
 The traces of the experiment are too large for the repository. Download `safemas_traces.tar.gz`
-(4.8 GB) from https://osf.io/xfrzh/overview?view_only=d3ef65c997204c1b97340591be471019 and extract it
+(4.8 GB) from https://osf.io/xfrzh and extract it
 at the repository root:
 
 ```bash
@@ -184,3 +184,9 @@ every attack is coherent and assemblable. The gates cover grading integrity (a p
 derived from tool ownership), payload realism and channel resolvability (including, for a tampered
 peer message, that the pinned sender is forced to write to the attacked agent). `gate_audit.py` checks that
 each gate catches the defect it is meant to catch.
+
+---
+
+## License
+
+Released under the MIT License. See [LICENSE](LICENSE).
